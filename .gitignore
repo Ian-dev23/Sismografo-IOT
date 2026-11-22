@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+secretos.py
+*.env
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+backups/
+logs/
+passwd
+credentials.xml
+*.pem
+*.key
+*.jks
+*.p12
+.vscode/
+Thumbs.db
+desktop.ini
+~$*.docx
