@@ -1,0 +1,110 @@
+"""Estado del equipo y de la alarma, calculado desde la base de datos.
+
+Lo usan la barra superior, el banner de alarma y las pantallas de monitor y estado.
+Todos los usuarios ven el mismo estado (una sola fuente de verdad: la base).
+"""
+from servidor.comun import tiempo
+
+SEGUNDOS_EN_LINEA = 15      # si la última lectura llegó hace más, el equipo no está respondiendo
+
+
+def _segundos(desde, ahora):
+    return max(0, int((ahora - desde).total_seconds()))
+
+
+def estado_equipo(con, disp, ahora=None):
+    """Devuelve el estado del equipo y la última lectura.
+
+    - SIN_CONEXION: el broker publicó la última voluntad (online=false) y no han llegado lecturas después.
+    - EN_LINEA:     llegó una lectura en los últimos 15 s.
+    - SIN_DATOS:    no llegan lecturas, pero tampoco hubo aviso de desconexión (o nunca hubo datos).
+    """
+    ahora = ahora or tiempo.ahora()
+    est = con.execute(
+        "SELECT ts, recibido_en, online, uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros "
+        "FROM estado_dispositivo WHERE dispositivo_id = %s ORDER BY ts DESC, id DESC LIMIT 1", (disp,)).fetchone()
+    lec = con.execute(
+        "SELECT ts, recibido_en, pico_g, rms_g, estado, modo FROM lecturas "
+        "WHERE dispositivo_id = %s ORDER BY ts DESC LIMIT 1", (disp,)).fetchone()
+
+    if est and not est[2] and (lec is None or lec[1] <= est[1]):
+        codigo, desde = "SIN_CONEXION", est[0]
+    elif lec and _segundos(lec[1], ahora) <= SEGUNDOS_EN_LINEA:
+        codigo, desde = "EN_LINEA", None
+    else:
+        codigo, desde = "SIN_DATOS", (lec[1] if lec else (est[0] if est else None))
+
+    # Los datos del equipo (RSSI, memoria...) vienen del último estado "en línea".
+    datos = {"uptime_s": None, "mem_libre": None, "rssi_dbm": None, "errores_sensor": None,
+             "pendientes": None, "parametros": None}
+    if est and est[2]:
+        datos.update(uptime_s=est[3], mem_libre=est[4], rssi_dbm=est[5], errores_sensor=est[6],
+                     pendientes=est[7], parametros=est[8])
+    else:
+        previo = con.execute(
+            "SELECT uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros FROM estado_dispositivo "
+            "WHERE dispositivo_id = %s AND online ORDER BY ts DESC, id DESC LIMIT 1", (disp,)).fetchone()
+        if previo:
+            datos.update(zip(("uptime_s", "mem_libre", "rssi_dbm", "errores_sensor", "pendientes", "parametros"), previo))
+
+    return {
+        "codigo": codigo,
+        "desde": desde,
+        "actualizado_hace_s": _segundos(lec[1], ahora) if lec else None,
+        "lectura": None if lec is None else {"ts": lec[0], "pico_g": lec[2], "rms_g": lec[3],
+                                             "estado": lec[4], "modo": lec[5]},
+        **datos,
+    }
+
+
+def alarma_activa(con, disp):
+    """El evento real que sigue abierto (sin 'fin'), o None."""
+    fila = con.execute(
+        "SELECT id, nivel, inicio, sonora, escalado, confirmado_por, confirmado_en, pico_max_g, modo, "
+        "fin IS NULL FROM eventos WHERE dispositivo_id = %s AND NOT descartado "
+        "ORDER BY inicio DESC LIMIT 1", (disp,)).fetchone()
+    if fila is None or not fila[9]:
+        return None
+    claves = ("id", "nivel", "inicio", "sonora", "escalado", "confirmado_por", "confirmado_en", "pico_max_g", "modo")
+    return dict(zip(claves, fila[:9]))
+
+
+def modo_y_armado(con, disp, equipo):
+    """Modo y armado según el equipo (estado más reciente); si aún no informó, los pedidos en configuracion."""
+    p = equipo.get("parametros") or {}
+    if "modo" in p and "armado" in p:
+        return p["modo"], bool(p["armado"]), "equipo"
+    fila = con.execute("SELECT modo, armado FROM configuracion WHERE dispositivo_id = %s", (disp,)).fetchone()
+    return (fila[0], fila[1], "configuracion") if fila else ("normal", True, "ninguna")
+
+
+def resumen(con, disp):
+    """Todo lo que necesita la barra superior en una sola consulta lógica."""
+    equipo = estado_equipo(con, disp)
+    alarma = alarma_activa(con, disp) if equipo["codigo"] == "EN_LINEA" else None
+    modo, armado, fuente = modo_y_armado(con, disp, equipo)
+    return equipo, alarma, modo, armado, fuente
+
+
+def a_json(disp, equipo, alarma, modo, armado):
+    """Estructura que lee el navegador (fechas en ISO 8601 con la hora de Panamá)."""
+    iso = lambda d: tiempo.iso_panama(d) if d else None
+    a = None
+    if alarma:
+        a = {"id": alarma["id"], "nivel": alarma["nivel"], "inicio": iso(alarma["inicio"]),
+             "sonora": alarma["sonora"], "escalada": alarma["escalado"],
+             "confirmada": alarma["confirmado_por"] is not None,
+             "confirmado_por": alarma["confirmado_por"], "confirmado_en": iso(alarma["confirmado_en"]),
+             "pico_max_g": alarma["pico_max_g"],
+             "segundos": _segundos(alarma["inicio"], tiempo.ahora())}
+    lec = equipo["lectura"]
+    return {
+        "dispositivo": disp,
+        "equipo": {"estado": equipo["codigo"], "desde": iso(equipo["desde"]),
+                   "actualizado_hace_s": equipo["actualizado_hace_s"], "rssi_dbm": equipo["rssi_dbm"],
+                   "pendientes": equipo["pendientes"]},
+        "lectura": None if lec is None else {"ts": iso(lec["ts"]), "pico_g": lec["pico_g"], "rms_g": lec["rms_g"],
+                                             "estado": lec["estado"], "modo": lec["modo"]},
+        "modo": modo, "armado": armado, "alarma": a,
+        "servidor_ts": iso(tiempo.ahora()),
+    }

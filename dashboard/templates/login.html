@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Ingresar{% endblock %}
+{% block clase_cuerpo %}pagina-login{% endblock %}
+{% block contenido %}
+<section class="tarjeta login" aria-labelledby="titulo-login">
+  <h1 id="titulo-login">{{ icono('chart-bar') }}Sismógrafo con alerta</h1>
+  <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}" autocomplete="on">
+    <input type="hidden" name="csrf" value="{{ token_csrf() }}">
+    <label for="usuario">Usuario</label>
+    <input id="usuario" name="usuario" type="text" maxlength="32" autocomplete="username" required autofocus>
+    <label for="clave">Clave</label>
+    <input id="clave" name="clave" type="password" maxlength="128" autocomplete="current-password" required>
+    {% if error %}
+      <p class="error" role="alert">{{ icono('exclamation-circle') }}{{ error }}</p>
+    {% endif %}
+    <button class="btn btn-primario btn-ancho" type="submit">{{ icono('lock-closed') }}Ingresar</button>
+  </form>
+  <p class="aviso">Prototipo educativo. No es una alerta oficial.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Monitor en vivo{% endblock %}
+{% block contenido %}
+{# P1 Monitor en vivo: aquí solo está el resumen; la gráfica y la barra de intensidad se agregan en la parte 2. #}
+<h1>Monitor en vivo</h1>
+<section class="tarjeta">
+  <h2>Resumen del equipo</h2>
+  <p>
+    <span class="etiqueta nivel-{{ 'reposo' if equipo.codigo == 'EN_LINEA' else 'sin-conexion' }}">
+      {{ icono('signal' if equipo.codigo == 'EN_LINEA' else 'signal-slash') }}
+      {{ {'EN_LINEA': 'EN LÍNEA', 'SIN_CONEXION': 'SIN CONEXIÓN', 'SIN_DATOS': 'SIN DATOS'}[equipo.codigo] }}
+    </span>
+    Modo {{ modo|upper }} · {{ 'ARMADO' if armado else 'DESARMADO' }}
+  </p>
+  {% if equipo.lectura %}
+    <p>Última lectura: pico <strong>{{ '%.3f'|format(equipo.lectura.pico_g)|replace('.', ',') }} g</strong>,
+       RMS {{ '%.3f'|format(equipo.lectura.rms_g)|replace('.', ',') }} g ({{ equipo.lectura.estado }}).</p>
+  {% else %}
+    <p>Aún no han llegado lecturas del equipo.</p>
+  {% endif %}
+</section>
+{% endblock %}
