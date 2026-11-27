@@ -186,3 +186,25 @@ def test_confirmacion_despues_del_fin_llega_al_evento_cerrado(servicio, bd):
     assert bd.execute("SELECT confirmado_por, fin IS NOT NULL FROM sismo.eventos").fetchone() == (None, True)
     pub(servicio, "eventos", evento("confirmacion", 60000, evento_id=1, origen="boton", respuesta_s=52.5))
     assert bd.execute("SELECT confirmado_por, respuesta_s FROM sismo.eventos").fetchone() == ("boton", 52.5)
+
+
+def test_el_ack_de_confirmar_cierra_las_alarmas_pendientes_aunque_el_equipo_no_envie_el_evento(servicio, bd):
+    # Firmware antiguo o equipo reiniciado: confirma el comando pero no emite 'confirmacion' por cada evento.
+    pub(servicio, "eventos", evento("inicio", 7500, evento_id=1))
+    pub(servicio, "eventos", evento("fin", 20000, evento_id=1, duracion_s=12.0))
+    uid = una_fila(bd, "SELECT id FROM sismo.usuarios WHERE usuario = 'ian'")[0]
+    cid = bd.execute("INSERT INTO sismo.comandos (dispositivo_id, usuario_id, usuario, cmd, publicado_en) "
+                     "VALUES (%s, %s, 'ian', 'confirmar', now()) RETURNING id", (DISP, uid)).fetchone()[0]
+    assert bd.execute("SELECT confirmado_por FROM sismo.eventos").fetchone() == (None,)
+    assert pub(servicio, "cmd/ack", {"cmd": "confirmar", "ok": True, "id": cid, "parametros": {}})
+    assert bd.execute("SELECT confirmado_por, confirmado_en IS NOT NULL FROM sismo.eventos").fetchone() == ("web:ian", True)
+
+
+def test_un_ack_rechazado_o_de_otro_comando_no_confirma_nada(servicio, bd):
+    pub(servicio, "eventos", evento("inicio", 7500, evento_id=1))
+    uid = una_fila(bd, "SELECT id FROM sismo.usuarios WHERE usuario = 'ian'")[0]
+    c1 = bd.execute("INSERT INTO sismo.comandos (dispositivo_id, usuario_id, usuario, cmd, publicado_en) VALUES (%s, %s, 'ian', 'confirmar', now()) RETURNING id", (DISP, uid)).fetchone()[0]
+    c2 = bd.execute("INSERT INTO sismo.comandos (dispositivo_id, usuario_id, usuario, cmd, publicado_en) VALUES (%s, %s, 'ian', 'calibrar', now()) RETURNING id", (DISP, uid)).fetchone()[0]
+    pub(servicio, "cmd/ack", {"cmd": "confirmar", "ok": False, "id": c1})
+    pub(servicio, "cmd/ack", {"cmd": "calibrar", "ok": True, "id": c2})
+    assert bd.execute("SELECT confirmado_por FROM sismo.eventos").fetchone() == (None,)

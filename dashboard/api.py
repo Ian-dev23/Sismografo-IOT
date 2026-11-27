@@ -58,10 +58,22 @@ def _ms(dt):
     return int(dt.timestamp() * 1000)
 
 
+MAX_PUNTOS = 600          # las ventanas largas se resumen en cubetas: se conserva el pico máximo de cada una
+
+
 def _serie(con, t0, t1):
-    filas = con.execute("SELECT ts, pico_g, rms_g FROM lecturas WHERE dispositivo_id = %s AND ts >= %s AND ts <= %s ORDER BY ts",
-                        (config.DISPOSITIVO_ID, t0, t1)).fetchall()
-    return [[_ms(t), p, r] for t, p, r in filas]
+    """Serie (ms, pico, rms). Hasta ~30 min va completa (1 por segundo); más larga se agrupa en cubetas."""
+    segundos = (t1 - t0).total_seconds()
+    if segundos <= 1800:
+        filas = con.execute("SELECT ts, pico_g, rms_g FROM lecturas WHERE dispositivo_id = %s AND ts >= %s AND ts <= %s ORDER BY ts",
+                            (config.DISPOSITIVO_ID, t0, t1)).fetchall()
+        return [[_ms(t), p, r] for t, p, r in filas], 1000
+    paso = max(1, int(segundos // MAX_PUNTOS))
+    filas = con.execute(
+        "SELECT to_timestamp(floor(extract(epoch FROM ts) / %s) * %s) AS cubeta, max(pico_g), avg(rms_g) FROM lecturas "
+        "WHERE dispositivo_id = %s AND ts >= %s AND ts <= %s GROUP BY cubeta ORDER BY cubeta",
+        (paso, paso, config.DISPOSITIVO_ID, t0, t1)).fetchall()
+    return [[_ms(t), p, r] for t, p, r in filas], paso * 1000
 
 
 def _franjas(con, t0, t1):
@@ -75,13 +87,14 @@ def _franjas(con, t0, t1):
 def lecturas_grafica():
     """Datos del sismograma de la pantalla Monitor: ventana de 1, 5 o 30 minutos."""
     ventana = request.args.get("ventana", 300, type=int)
-    if ventana not in (60, 300, 1800):
+    if ventana not in (60, 300, 1800, 3600, 86400):
         ventana = 300
     con = db.conexion()
     t1 = tiempo.ahora()
     t0 = t1 - timedelta(seconds=ventana)
     equipo = estado.estado_equipo(con, config.DISPOSITIVO_ID)
-    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=_serie(con, t0, t1), eventos=_franjas(con, t0, t1),
+    puntos, paso_ms = _serie(con, t0, t1)
+    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=puntos, paso_ms=paso_ms, eventos=_franjas(con, t0, t1),
                    umbrales=consultas.umbrales(con, config.DISPOSITIVO_ID, equipo))
 
 
@@ -94,8 +107,34 @@ def lecturas_de_evento(evento_id):
         return jsonify(error="Evento no encontrado."), 404
     t0, t1 = consultas.intervalo_de_evento(ev)
     equipo = estado.estado_equipo(con, config.DISPOSITIVO_ID)
-    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=_serie(con, t0, t1), eventos=_franjas(con, t0, t1),
+    puntos, paso_ms = _serie(con, t0, t1)
+    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=puntos, paso_ms=paso_ms, eventos=_franjas(con, t0, t1),
                    umbrales=consultas.umbrales(con, config.DISPOSITIVO_ID, equipo))
+
+
+@bp.get("/miniaturas")
+@login_requerido
+def miniaturas():
+    """Gráfica pequeña (pico, hasta 40 puntos) de cada evento pedido, para las tablas. ids=1,2,3 (máximo 30)."""
+    try:
+        ids = [int(x) for x in request.args.get("ids", "").split(",") if x][:30]
+    except ValueError:
+        return jsonify(error="ids inválidos"), 400
+    con = db.conexion()
+    salida = {}
+    for evento_id in ids:
+        ev = consultas.evento(con, config.DISPOSITIVO_ID, evento_id)
+        if ev is None:
+            continue
+        t0 = ev["inicio"] - timedelta(seconds=5)
+        t1 = (ev["fin"] or tiempo.ahora()) + timedelta(seconds=5)
+        filas = consultas.lecturas_entre(con, config.DISPOSITIVO_ID, t0, t1)
+        picos = [f[1] for f in filas]
+        if len(picos) > 40:                       # se resume conservando el máximo de cada tramo
+            tramo = len(picos) / 40
+            picos = [max(picos[int(i * tramo):max(int((i + 1) * tramo), int(i * tramo) + 1)]) for i in range(40)]
+        salida[str(evento_id)] = {"picos": picos, "nivel": ev["nivel"], "replica": ev["descartado"]}
+    return jsonify(miniaturas=salida, umbrales=consultas.umbrales(con, config.DISPOSITIVO_ID, estado.estado_equipo(con, config.DISPOSITIVO_ID)))
 
 
 @bp.get("/eventos_recientes")

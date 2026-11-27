@@ -34,6 +34,8 @@
         <button class="btn btn-secundario" data-s="60" type="button">1 min</button>
         <button class="btn btn-secundario sel" data-s="300" type="button">5 min</button>
         <button class="btn btn-secundario" data-s="1800" type="button">30 min</button>
+        <button class="btn btn-secundario" data-s="3600" type="button">1 h</button>
+        <button class="btn btn-secundario" data-s="86400" type="button">24 h</button>
       </div>
       <p class="sub leyenda">
         <span class="muestra m-pico"></span> Pico
@@ -46,13 +48,14 @@
   <section class="tarjeta" aria-labelledby="t-ultimos">
     <h2 id="t-ultimos">Últimos eventos <a class="btn btn-secundario ml-auto" href="{{ url_for('vistas.historial') }}">Ver historial {{ icono('arrow-right') }}</a></h2>
     <table>
-      <thead><tr><th>Hora</th><th>Tipo</th><th>Pico</th><th>Duración</th><th>Confirmación</th></tr></thead>
-      <tbody id="ult-tabla"><tr><td colspan="5">Cargando…</td></tr></tbody>
+      <thead><tr><th>Hora</th><th>Tipo</th><th>Pico</th><th>Duración</th><th>Gráfica</th><th>Confirmación</th><th></th></tr></thead>
+      <tbody id="ult-tabla"><tr><td colspan="7">Cargando…</td></tr></tbody>
     </table>
   </section>
 </div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/grafica.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/minigraficas.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/monitor.js') }}" defer></script>
 {% endblock %}

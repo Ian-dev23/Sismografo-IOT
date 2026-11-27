@@ -23,7 +23,7 @@
 
 <section class="tarjeta">
   <table>
-    <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Pico (g)</th><th>Duración</th><th>Modo</th><th>Sonora</th><th>Confirmación</th><th></th></tr></thead>
+    <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Pico (g)</th><th>Duración</th><th>Gráfica</th><th>Modo</th><th>Sonora</th><th>Confirmación</th><th></th></tr></thead>
     <tbody>
     {% for e in filas %}
       <tr>
@@ -31,13 +31,14 @@
         <td>{{ etiqueta(e.nivel, e.descartado) }}</td>
         <td>{{ e.pico_max_g|g }}</td>
         <td>{{ e.duracion_s|seg }}</td>
+        <td><canvas class="mini" data-evento="{{ e.id }}" aria-label="Gráfica del pico del evento"></canvas></td>
         <td>{{ e.modo }}</td>
         <td>{{ 'sí' if e.sonora else 'no' }}</td>
         <td>{% if e.descartado %}—{% elif e.confirmado_por %}{{ e.confirmado_por|quien }}{% if e.respuesta_s is not none %} · {{ e.respuesta_s|seg }}{% endif %}{% elif e.sonora %}SIN CONFIRMAR{% else %}—{% endif %}</td>
         <td><a href="{{ url_for('vistas.detalle_evento', evento_id=e.id) }}" aria-label="Ver detalle del evento">{{ icono('chevron-right') }}</a></td>
       </tr>
     {% else %}
-      <tr><td colspan="8">No hay eventos con esos filtros.</td></tr>
+      <tr><td colspan="9">No hay eventos con esos filtros.</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -48,3 +49,4 @@
   </nav>
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/minigraficas.js') }}" defer></script>{% endblock %}

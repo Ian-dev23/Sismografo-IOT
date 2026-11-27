@@ -186,3 +186,57 @@ def test_detalle_de_evento_muestra_la_linea_de_tiempo(cliente, bd):
     html = cliente.get(f"/evento/{eid}").get_data(as_text=True)
     assert html.index("Inicio") < html.index("Confirmación") < html.rindex("Fin")
     assert "botón físico" in html and "14,4 s" in html and "no se puede modificar ni borrar" in html
+
+
+# ------------------------------------------------------------------ ventanas largas y miniaturas
+def test_ventanas_largas_se_resumen_en_cubetas(cliente, bd):
+    como_admin(cliente)
+    bd.execute("INSERT INTO sismo.lecturas (dispositivo_id, ts, pico_g, rms_g, estado, modo) "
+               "SELECT %s, now() - (g * interval '1 second'), CASE WHEN g = 1000 THEN 0.45 ELSE 0.01 END, 0.005, 'REPOSO', 'normal' "
+               "FROM generate_series(1, 7200) g", (DISP,))
+    corta = cliente.get("/api/lecturas?ventana=300").get_json()
+    assert corta["paso_ms"] == 1000 and len(corta["puntos"]) <= 301
+    larga = cliente.get("/api/lecturas?ventana=3600").get_json()
+    assert 0 < len(larga["puntos"]) <= 601 and larga["paso_ms"] > 1000
+    assert max(p[1] for p in larga["puntos"]) == 0.45                         # el pico máximo no se pierde al resumir
+    dia = cliente.get("/api/lecturas?ventana=86400").get_json()
+    assert dia["hasta"] - dia["desde"] == 86400 * 1000 and len(dia["puntos"]) <= 601
+
+
+def test_miniaturas_de_eventos_y_replicas(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, fin=True, inicio="now() - interval '30 seconds'")
+    replica(bd, 100)
+    ids = [r[0] for r in bd.execute("SELECT id FROM sismo.eventos ORDER BY id").fetchall()]
+    bd.execute("INSERT INTO sismo.lecturas (dispositivo_id, ts, pico_g, rms_g, estado, modo) "
+               "SELECT %s, now() - (g * interval '1 second'), 0.3, 0.1, 'FUERTE', 'normal' FROM generate_series(1, 90) g", (DISP,))
+    d = cliente.get("/api/miniaturas?ids=" + ",".join(map(str, ids)) + ",99999").get_json()
+    assert set(d["miniaturas"]) == {str(i) for i in ids}                       # el id inexistente se ignora
+    real = d["miniaturas"][str(ids[0])]
+    assert real["nivel"] == "FUERTE" and real["replica"] is False and 1 <= len(real["picos"]) <= 40
+    assert d["miniaturas"][str(ids[1])]["replica"] is True
+    assert set(d["umbrales"]) == {"leve", "moderado", "fuerte"}
+    assert cliente.get("/api/miniaturas?ids=abc").status_code == 400
+    assert cliente.get("/api/miniaturas").get_json()["miniaturas"] == {}
+
+
+def test_el_historial_trae_una_miniatura_por_fila(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, fin=True)
+    html = cliente.get("/historial").get_data(as_text=True)
+    assert 'class="mini"' in html and "minigraficas.js" in html
+
+
+def test_control_avisa_si_el_equipo_no_esta_registrado_en_vez_de_fallar(cliente, bd):
+    como_admin(cliente)
+    config_guardada = bd.execute("SELECT * FROM sismo.configuracion").fetchall()
+    bd.execute("DELETE FROM sismo.configuracion")
+    try:
+        r = cliente.get("/control")
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        assert "todavía no está registrado" in html and "instalar" in html and "control.js" not in html
+    finally:
+        for fila in config_guardada:
+            bd.execute("INSERT INTO sismo.configuracion VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", fila)

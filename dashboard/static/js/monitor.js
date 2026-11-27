@@ -90,14 +90,17 @@
       const d = await r.json();
       const tb = $('ult-tabla');
       tb.textContent = '';
-      if (!d.eventos.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 5; td.textContent = 'Aún no hay eventos. Provoque una vibración controlada.'; tr.append(td); tb.append(tr); }
+      if (!d.eventos.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.textContent = 'Aún no hay eventos. Provoque una vibración controlada.'; tr.append(td); tb.append(tr); }
       d.eventos.forEach((e) => {
         const tr = document.createElement('tr');
-        const celdas = [hora(e.inicio), null, fmt.format(e.pico_max_g) + ' g', e.en_curso ? 'en curso' : seg(e.duracion_s),
+        const celdas = [hora(e.inicio), null, fmt.format(e.pico_max_g) + ' g', e.en_curso ? 'en curso' : seg(e.duracion_s), 'mini',
           e.replica ? '—' : e.confirmado_por ? quien(e.confirmado_por) + (e.respuesta_s !== null ? ' · ' + seg(e.respuesta_s) : '') : e.sonora ? 'SIN CONFIRMAR' : 'registrado en silencio'];
         celdas.forEach((c, i) => {
           const td = document.createElement('td');
-          if (i === 1) {
+          if (c === 'mini') {
+            const cv = document.createElement('canvas'); cv.className = 'mini'; cv.dataset.evento = String(e.id);
+            cv.setAttribute('aria-label', 'Gráfica del pico del evento'); td.append(cv);
+          } else if (i === 1) {
             const s = document.createElement('span');
             s.className = 'etiqueta nivel-' + (e.replica ? 'sin-conexion' : CLAVE[e.nivel]);
             s.append(icono(e.replica ? 'information-circle' : ICONO[e.nivel]), document.createTextNode(e.replica ? 'Réplica' : e.nivel));
@@ -109,6 +112,7 @@
         const tdA = document.createElement('td'); tdA.append(a); tr.append(tdA);
         tb.append(tr);
       });
+      if (window.MiniGraficas) window.MiniGraficas.cargar();
       const u = d.ultimo;
       $('ult-max').textContent = u ? u.nivel + ' · ' + fmt.format(u.pico_max_g) + ' g · ' + (u.en_curso ? 'en curso' : seg(u.duracion_s)) + ' · ' + hora(u.inicio)
         + (u.confirmado_por ? ' · confirmada por ' + quien(u.confirmado_por) + (u.respuesta_s !== null ? ' en ' + seg(u.respuesta_s) : '') : '') : 'Aún no hay eventos.';

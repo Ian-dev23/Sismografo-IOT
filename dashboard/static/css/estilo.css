@@ -185,6 +185,7 @@ progress { width: 100%; max-width: 220px; height: 14px; accent-color: var(--prim
 dialog { border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.2rem 1.5rem; max-width: 28rem; }
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .dlg-botones { display: flex; justify-content: flex-end; gap: .6rem; }
+canvas.mini { width: 130px; height: 38px; display: block; }
 .pantalla-completa .menu, .pantalla-completa .pie { display: none; }
 .pantalla-completa canvas { height: 46vh; }
 .pantalla-completa .grande { font-size: 5rem; }

@@ -3,6 +3,15 @@
 {% block contenido %}
 {# P5 Control remoto: cada comando muestra "Enviado…" hasta que el equipo responde y luego "Aplicado ✔ hh:mm". #}
 <h1>{{ icono('adjustments-horizontal') }}Control del dispositivo</h1>
+{% if not cfg %}
+<section class="tarjeta aviso-fuerte">
+  <h2>{{ icono('exclamation-triangle') }}Este equipo todavía no está registrado</h2>
+  <p>La base de datos no tiene la configuración del equipo <strong>{{ DISPOSITIVO }}</strong>. Casi siempre significa que el
+     <code>DISPOSITIVO_ID</code> del archivo <code>.env</code> cambió después de instalar la base.</p>
+  <p>Solución: deje en el <code>.env</code> el mismo nombre con el que instaló, o ejecute una vez
+     <code>python -m servidor.db.instalar</code> para registrar este nombre.</p>
+</section>
+{% else %}
 <p class="error" id="c-offline" {{ 'hidden' if equipo.codigo == 'EN_LINEA' }}>{{ icono('signal-slash') }}Equipo sin conexión; el comando no se puede enviar.</p>
 
 <section class="tarjeta">
@@ -59,5 +68,6 @@
     <button class="btn btn-primario" id="dlg-aceptar" type="button">Calibrar</button>
   </p>
 </dialog>
+{% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/control.js') }}" defer></script>{% endblock %}
+{% block scripts %}{% if cfg %}<script src="{{ url_for('static', filename='js/control.js') }}" defer></script>{% endif %}{% endblock %}

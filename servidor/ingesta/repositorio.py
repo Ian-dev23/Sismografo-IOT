@@ -144,12 +144,25 @@ def registrar_ack(con, disp, ack):
     if ack["id"] is not None:
         fila = con.execute(
             "UPDATE comandos SET ack = true, ts_ack = now(), respuesta = %s "
-            "WHERE id = %s AND dispositivo_id = %s AND NOT ack RETURNING id",
+            "WHERE id = %s AND dispositivo_id = %s AND NOT ack RETURNING id, usuario",
             (Jsonb(ack["crudo"]), ack["id"], disp)).fetchone()
     else:
         fila = con.execute(
             "UPDATE comandos SET ack = true, ts_ack = now(), respuesta = %s WHERE id = ("
             "  SELECT id FROM comandos WHERE dispositivo_id = %s AND cmd = %s AND publicado_en IS NOT NULL "
-            "  AND NOT ack ORDER BY id LIMIT 1) RETURNING id",
+            "  AND NOT ack ORDER BY id LIMIT 1) RETURNING id, usuario",
             (Jsonb(ack["crudo"]), disp, ack["cmd"])).fetchone()
+    if fila and ack["cmd"] == "confirmar" and ack["ok"]:
+        _confirmar_pendientes(con, disp, fila[1])
     return fila[0] if fila else None
+
+
+def _confirmar_pendientes(con, disp, usuario):
+    """El equipo confirmó que apagó la alarma: las alarmas sonoras que seguían pendientes en la base se
+    cierran con ese usuario. Así el panel no queda atascado aunque el equipo no haya enviado el evento
+    'confirmacion' de cada una (por ejemplo, tras un reinicio o con un firmware antiguo)."""
+    con.execute(
+        "UPDATE eventos SET confirmado_por = %s, confirmado_en = now() "
+        "WHERE dispositivo_id = %s AND NOT descartado AND sonora AND confirmado_por IS NULL "
+        "AND sesion = (SELECT sesion FROM eventos WHERE dispositivo_id = %s ORDER BY inicio DESC LIMIT 1)",
+        (f"web:{usuario}", disp, disp))
