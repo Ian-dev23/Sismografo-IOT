@@ -1,11 +1,11 @@
 /* Estado en vivo: barra superior, banner de alarma y envío de comandos.
    Consulta /api/estado cada segundo y avisa a las demás partes con el evento "sismo:estado".
-   Todo texto que viene del servidor se inserta con textContent (nunca como HTML). */
+   Todo texto que viene del servidor se inserta con textContent (nunca como HTML).
+   Una alarma sonora queda pendiente hasta confirmarla (botón físico o este panel). */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const csrf = () => document.querySelector('meta[name="csrf"]').content;
-  const esAdmin = document.body.dataset.rol === 'administrador';
   const fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const hhmm = (iso) => (iso ? iso.slice(11, 16) : '—');
   const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -17,6 +17,13 @@
   function clase(el, prefijo, valor) {
     NIVELES.forEach((n) => el.classList.remove(prefijo + n));
     el.classList.add(prefijo + valor);
+  }
+
+  function quien(por) {
+    if (!por) return '';
+    if (por === 'boton') return 'botón físico';
+    if (por === 'web') return 'panel web';
+    return por.replace(/^web:/, '') + ' (panel web)';
   }
 
   // ---------------------------------------------------------------- barra superior
@@ -54,31 +61,29 @@
     const b = $('banner');
     if (!a) { b.hidden = true; b.className = 'banner'; return; }
     const nivel = a.nivel.toLowerCase();
-    const silencioso = !a.sonora;
     b.hidden = false;
-    b.className = 'banner ' + (a.confirmada ? 'banner-confirmada' : silencioso ? 'banner-silencio' : 'banner-' + nivel);
-    if (a.escalada && !a.confirmada) b.classList.add('sin-atender');
+    b.className = 'banner ' + (a.estado === 'confirmada' ? 'banner-confirmada' : a.estado === 'silencio' ? 'banner-silencio' : 'banner-' + nivel);
+    if (a.estado === 'pendiente' && a.escalada) b.classList.add('sin-atender');
     b.querySelectorAll('[data-icono-nivel]').forEach((el) => { el.hidden = el.dataset.iconoNivel !== a.nivel; });
 
     let titulo, detalle = mmss(a.segundos) + ' · Pico ' + fmt.format(a.pico_max_g) + ' g · Modo ' + modo;
-    if (a.confirmada) {
+    if (a.estado === 'pendiente') {
+      titulo = (a.escalada ? 'SIN ATENDER · ALARMA ' : 'ALARMA ') + a.nivel;
+      if (!a.en_curso) detalle += ' · el temblor terminó: la alarma sigue hasta que se confirme';
+      if (a.pendientes > 1) detalle += ' · ' + a.pendientes + ' alarmas sin confirmar';
+    } else if (a.estado === 'confirmada') {
       titulo = 'CONFIRMADA · ' + a.nivel;
-      const quien = a.confirmado_por === 'boton' ? 'botón físico' : a.confirmado_por.replace(/^web:/, '') + ' (panel web)';
-      detalle = 'Confirmada por ' + quien + ' · ' + detalle;
-    } else if (a.escalada) {
-      titulo = 'SIN ATENDER · ALARMA ' + a.nivel;
-    } else if (silencioso) {
-      titulo = 'Evento ' + a.nivel + ' registrado en silencio';
+      detalle = 'Evento en curso · ' + detalle;
     } else {
-      titulo = 'ALARMA ' + a.nivel;
+      titulo = 'Evento ' + a.nivel + ' registrado en silencio';
     }
     texto($('banner-titulo'), titulo);
-    $('banner-detalle').textContent = detalle;
-    const botones = ['btn-confirmar', 'btn-silenciar60'].map($).filter(Boolean);
-    botones.forEach((x) => { x.disabled = a.confirmada; });
+    texto($('banner-detalle'), detalle);
+    $('btn-confirmar').disabled = a.estado !== 'pendiente';
+    $('btn-confirmar').hidden = a.estado !== 'pendiente';
   }
 
-  // ---------------------------------------------------------------- comandos (solo administrador)
+  // ---------------------------------------------------------------- comandos
   async function enviarComando(cuerpo) {
     const r = await fetch('/api/comando', {
       method: 'POST', credentials: 'same-origin',
@@ -111,13 +116,9 @@
   }
 
   function enlazarBanner() {
-    if (!esAdmin) return;
     const fb = $('banner-feedback');
-    const mostrar = (texto) => { fb.textContent = texto; };
-    $('btn-confirmar').addEventListener('click', () => ordenar({ cmd: 'confirmar' }, mostrar));
-    $('btn-silenciar60').addEventListener('click', () => {
-      window.Sismo.silenciarSonido(60);     // el sonido del navegador también se apaga 60 s
-      ordenar({ cmd: 'silenciar' }, mostrar);
+    $('btn-confirmar').addEventListener('click', () => {
+      ordenar({ cmd: 'confirmar' }, (t, fin) => { fb.textContent = t; if (fin) setTimeout(() => { fb.textContent = ''; }, 4000); });
     });
   }
 
@@ -136,6 +137,6 @@
     }
   }
 
-  window.Sismo = Object.assign(window.Sismo || {}, { csrf, enviarComando, seguirComando, ordenar, hhmm, fmt });
+  window.Sismo = Object.assign(window.Sismo || {}, { csrf, enviarComando, seguirComando, ordenar, hhmm, fmt, quien });
   document.addEventListener('DOMContentLoaded', () => { enlazarBanner(); consultar(); setInterval(consultar, 1000); });
 })();

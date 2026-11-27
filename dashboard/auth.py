@@ -1,8 +1,8 @@
-"""Inicio y cierre de sesión, y los decoradores de acceso por rol."""
+"""Inicio y cierre de sesión. Solo existe el administrador."""
 from functools import wraps
 from urllib.parse import urlparse
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 
 from dashboard import db, seguridad
 from servidor.comun import seguridad as claves
@@ -34,18 +34,6 @@ def login_requerido(vista):
     return envoltura
 
 
-def admin_requerido(vista):
-    @wraps(vista)
-    @login_requerido
-    def envoltura(*a, **k):
-        if session.get("rol") != "administrador":
-            if request.path.startswith("/api/"):
-                return jsonify(error="Solo el administrador puede hacer esto."), 403
-            abort(403)
-        return vista(*a, **k)
-    return envoltura
-
-
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if "usuario_id" in session:
@@ -59,14 +47,14 @@ def login():
             error = MENSAJE_BLOQUEO
         else:
             with db.conexion_login() as con:
-                fila = con.execute("SELECT id, hash_clave, rol FROM usuarios WHERE usuario = %s",
+                fila = con.execute("SELECT id, hash_clave FROM usuarios WHERE usuario = %s AND rol = 'administrador'",
                                    (usuario,)).fetchone()
             ok = claves.verificar(fila[1] if fila else None, clave)   # mismo tiempo exista o no el usuario
             if ok:
                 seguridad.limite_login.exito(("ip", ip), ("usuario", usuario))
                 session.clear()
                 session.permanent = True
-                session.update(usuario_id=fila[0], usuario=usuario, rol=fila[2])
+                session.update(usuario_id=fila[0], usuario=usuario)
                 return redirect(_destino_seguro(request.args.get("next")) or url_for("vistas.monitor"))
             seguridad.limite_login.fallo(("ip", ip), ("usuario", usuario))
             error = MENSAJE_ERROR

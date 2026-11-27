@@ -7,7 +7,7 @@
   <title>{% block titulo %}Inicio{% endblock %} · Sismógrafo con alerta</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
 </head>
-<body data-rol="{{ session.get('rol', '') }}" class="{% block clase_cuerpo %}{% endblock %}">
+<body class="{% block clase_cuerpo %}{% endblock %}">
 {% if session.get('usuario_id') %}
 <div class="cabecera">
   <header class="barra" id="barra">
@@ -38,14 +38,15 @@
          {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icono(ic) }}{{ texto }}</a>
     {% endfor %}
     <div class="menu-derecha">
+      <button type="button" class="btn btn-secundario campana" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
+        {{ icono('bell-alert') }}<span class="contador" id="contador" hidden>0</span>
+      </button>
       <button type="button" id="btn-sonido" class="btn btn-secundario" aria-live="polite">
         <span id="snd-icono-off">{{ icono('speaker-x-mark') }}</span>
         <span id="snd-icono-on" hidden>{{ icono('speaker-wave') }}</span>
         <span id="btn-sonido-texto">Activar sonido</span>
       </button>
-      <span class="usuario">{{ icono('user-circle') }}
-        <span>{{ session.usuario }} <small>({{ 'Administrador' if session.rol == 'administrador' else 'Observador' }})</small></span>
-      </span>
+      <span class="usuario">{{ icono('user-circle') }}<span>{{ session.usuario }}</span></span>
       <form method="post" action="{{ url_for('auth.salir') }}">
         <input type="hidden" name="csrf" value="{{ token_csrf() }}">
         <button class="btn btn-secundario" type="submit">{{ icono('arrow-right-on-rectangle') }}Salir</button>
@@ -64,14 +65,30 @@
       <strong id="banner-titulo" role="alert"></strong>
       <span id="banner-detalle"></span>
     </div>
-    {% if session.rol == 'administrador' %}
     <div class="banner-acciones">
-      <button type="button" id="btn-confirmar" class="btn btn-claro">{{ icono('check') }}Confirmar</button>
-      <button type="button" id="btn-silenciar60" class="btn btn-claro">{{ icono('bell-slash') }}Silenciar 60 s</button>
+      <button type="button" id="btn-confirmar" class="btn btn-claro">{{ icono('check') }}Confirmar alarma</button>
       <span id="banner-feedback" class="banner-feedback" aria-live="polite"></span>
     </div>
-    {% endif %}
   </section>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <aside class="panel-notif" id="panel-notif" hidden aria-label="Notificaciones">
+    <div class="panel-cab">
+      <strong>Notificaciones</strong>
+      <button type="button" class="btn btn-secundario" id="btn-leidas">Marcar como leídas</button>
+      <button type="button" class="btn btn-secundario" id="btn-cerrar-panel" aria-label="Cerrar">{{ icono('x-mark') }}</button>
+    </div>
+    <button type="button" class="btn btn-secundario btn-ancho" id="btn-windows">{{ icono('bell-alert') }}<span id="btn-windows-texto">Activar avisos de Windows</span></button>
+    <p class="sub" id="aviso-windows"></p>
+    <ul class="lista" id="feed"><li class="n-INFO"><span>Aún no hay notificaciones. Cada temblor y cada réplica aparecerá aquí al instante.</span></li></ul>
+  </aside>
+  <div id="catalogo-iconos" hidden>
+    <span data-ic="bell-alert">{{ icono('bell-alert') }}</span>
+    <span data-ic="exclamation-triangle">{{ icono('exclamation-triangle') }}</span>
+    <span data-ic="information-circle">{{ icono('information-circle') }}</span>
+    <span data-ic="check-circle">{{ icono('check-circle') }}</span>
+    <span data-ic="x-mark">{{ icono('x-mark') }}</span>
+  </div>
 {% endif %}
 
   <main class="contenido">
@@ -86,6 +103,7 @@
 {% if session.get('usuario_id') %}
   <script src="{{ url_for('static', filename='js/estado.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/sonido.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/notificaciones.js') }}" defer></script>
 {% endif %}
   {% block scripts %}{% endblock %}
 </body>

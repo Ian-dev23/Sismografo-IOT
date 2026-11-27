@@ -7,7 +7,7 @@ from flask import Blueprint, jsonify, request, session
 from psycopg import sql
 
 from dashboard import comandos, db, estado
-from dashboard.auth import admin_requerido, login_requerido
+from dashboard.auth import login_requerido
 from servidor.comun import config, tiempo
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -23,8 +23,39 @@ def estado_en_vivo():
     return jsonify(estado.a_json(config.DISPOSITIVO_ID, equipo, alarma, modo, armado))
 
 
+@bp.get("/novedades")
+@login_requerido
+def novedades():
+    """Mensajes nuevos del equipo para los avisos en tiempo real.
+
+    Sin 'desde' devuelve las últimas 15 novedades (historial para el panel, sin avisos emergentes)
+    y el cursor 'ultimo'. Con 'desde=<id>' devuelve solo las posteriores (máximo 50).
+    Una "réplica" es un evento descartado: un golpe corto o pequeño que no cumple los parámetros
+    de un temblor (duración mínima).
+    """
+    con = db.conexion()
+    desde = request.args.get("desde", type=int)
+    base = ("SELECT m.id, m.tipo, m.ts, e.nivel, e.pico_max_g, e.duracion_s, e.modo, e.sonora, e.descartado, "
+            "e.confirmado_por, m.json->>'origen', m.json->>'respuesta_s' "
+            "FROM mensajes_evento m JOIN eventos e ON e.id = m.evento_id WHERE m.dispositivo_id = %s ")
+    if desde is None:
+        filas = con.execute(base + "ORDER BY m.id DESC LIMIT 15", (config.DISPOSITIVO_ID,)).fetchall()[::-1]
+        historial = True
+    else:
+        filas = con.execute(base + "AND m.id > %s ORDER BY m.id LIMIT 50", (config.DISPOSITIVO_ID, desde)).fetchall()
+        historial = False
+    items = [{"id": f[0], "tipo": f[1], "ts": tiempo.iso_panama(f[2]), "nivel": f[3], "pico_g": f[4],
+              "duracion_s": f[5], "modo": f[6], "sonora": f[7], "replica": f[8], "origen": f[10],
+              "confirmada": f[9] is not None,
+              "respuesta_s": float(f[11]) if f[11] else None} for f in filas]
+    ultimo = items[-1]["id"] if items else (desde or 0)
+    if desde is None and not items:
+        ultimo = 0
+    return jsonify(items=items, ultimo=ultimo, historial=historial)
+
+
 @bp.post("/comando")
-@admin_requerido
+@login_requerido
 def enviar_comando():
     cuerpo = request.get_json(silent=True) or {}
     cmd = cuerpo.get("cmd")
@@ -55,7 +86,7 @@ def enviar_comando():
 
 
 @bp.get("/comando/<int:comando_id>")
-@admin_requerido
+@login_requerido
 def estado_comando(comando_id):
     fila = db.conexion().execute(
         "SELECT cmd, ack, ts_ack, ts_envio, respuesta, publicado_en FROM comandos "

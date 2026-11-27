@@ -57,16 +57,43 @@ def estado_equipo(con, disp, ahora=None):
     }
 
 
-def alarma_activa(con, disp):
-    """El evento real que sigue abierto (sin 'fin'), o None."""
-    fila = con.execute(
-        "SELECT id, nivel, inicio, sonora, escalado, confirmado_por, confirmado_en, pico_max_g, modo, "
-        "fin IS NULL FROM eventos WHERE dispositivo_id = %s AND NOT descartado "
-        "ORDER BY inicio DESC LIMIT 1", (disp,)).fetchone()
-    if fila is None or not fila[9]:
+NIVELES = ("LEVE", "MODERADO", "FUERTE")
+
+
+def alarma_vigente(con, disp):
+    """La alarma que el banner debe mostrar, o None.
+
+    Una alarma sonora queda PENDIENTE hasta que se confirma (botón físico o dashboard), aunque el
+    temblor ya haya terminado. Solo cuentan los eventos del arranque más reciente del equipo: si el
+    equipo se reinicia, olvida la alarma y la base no puede seguir mostrándola.
+    Orden de prioridad: 1) alarmas sonoras sin confirmar, 2) evento en curso ya confirmado,
+    3) evento en curso registrado en silencio (modo noche).
+    """
+    claves = ("id", "nivel", "inicio", "escalado", "pico_max_g", "modo", "en_curso", "confirmado_por", "confirmado_en", "sonora")
+    cols = ("e.id, e.nivel, e.inicio, e.escalado, e.pico_max_g, e.modo, (e.fin IS NULL), "
+            "e.confirmado_por, e.confirmado_en, e.sonora")
+    ultima_sesion = "(SELECT sesion FROM eventos WHERE dispositivo_id = %s ORDER BY inicio DESC LIMIT 1)"
+
+    pend = con.execute(
+        f"SELECT {cols} FROM eventos e WHERE e.dispositivo_id = %s AND NOT e.descartado AND e.sonora "
+        f"AND e.confirmado_por IS NULL AND e.sesion = {ultima_sesion} ORDER BY e.inicio", (disp, disp)).fetchall()
+    if pend:
+        filas = [dict(zip(claves, f)) for f in pend]
+        return {
+            "id": filas[-1]["id"], "estado": "pendiente", "sonora": True,
+            "nivel": max((f["nivel"] for f in filas), key=NIVELES.index),
+            "inicio": filas[0]["inicio"], "escalado": any(f["escalado"] for f in filas),
+            "pico_max_g": max(f["pico_max_g"] for f in filas), "modo": filas[-1]["modo"],
+            "en_curso": any(f["en_curso"] for f in filas), "pendientes": len(filas),
+            "confirmado_por": None, "confirmado_en": None,
+        }
+    abierto = con.execute(
+        f"SELECT {cols} FROM eventos e WHERE e.dispositivo_id = %s AND NOT e.descartado AND e.fin IS NULL "
+        f"AND e.sesion = {ultima_sesion} ORDER BY e.inicio DESC LIMIT 1", (disp, disp)).fetchone()
+    if abierto is None:
         return None
-    claves = ("id", "nivel", "inicio", "sonora", "escalado", "confirmado_por", "confirmado_en", "pico_max_g", "modo")
-    return dict(zip(claves, fila[:9]))
+    f = dict(zip(claves, abierto))
+    return {**f, "estado": "confirmada" if f["sonora"] else "silencio", "pendientes": 0}
 
 
 def modo_y_armado(con, disp, equipo):
@@ -81,7 +108,7 @@ def modo_y_armado(con, disp, equipo):
 def resumen(con, disp):
     """Todo lo que necesita la barra superior en una sola consulta lógica."""
     equipo = estado_equipo(con, disp)
-    alarma = alarma_activa(con, disp) if equipo["codigo"] == "EN_LINEA" else None
+    alarma = alarma_vigente(con, disp) if equipo["codigo"] == "EN_LINEA" else None
     modo, armado, fuente = modo_y_armado(con, disp, equipo)
     return equipo, alarma, modo, armado, fuente
 
@@ -91,11 +118,11 @@ def a_json(disp, equipo, alarma, modo, armado):
     iso = lambda d: tiempo.iso_panama(d) if d else None
     a = None
     if alarma:
-        a = {"id": alarma["id"], "nivel": alarma["nivel"], "inicio": iso(alarma["inicio"]),
-             "sonora": alarma["sonora"], "escalada": alarma["escalado"],
-             "confirmada": alarma["confirmado_por"] is not None,
-             "confirmado_por": alarma["confirmado_por"], "confirmado_en": iso(alarma["confirmado_en"]),
-             "pico_max_g": alarma["pico_max_g"],
+        a = {"id": alarma["id"], "estado": alarma["estado"], "nivel": alarma["nivel"],
+             "inicio": iso(alarma["inicio"]), "sonora": alarma["sonora"], "escalada": alarma["escalado"],
+             "confirmada": alarma["estado"] == "confirmada", "confirmado_por": alarma["confirmado_por"],
+             "confirmado_en": iso(alarma["confirmado_en"]), "pico_max_g": alarma["pico_max_g"],
+             "en_curso": alarma["en_curso"], "pendientes": alarma["pendientes"],
              "segundos": _segundos(alarma["inicio"], tiempo.ahora())}
     lec = equipo["lectura"]
     return {

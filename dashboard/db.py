@@ -1,22 +1,18 @@
-"""Conexión a PostgreSQL con el rol que corresponde a la sesión.
+"""Conexión a PostgreSQL con el rol sismo_web_admin (el único usuario del dashboard es el administrador).
 
-Un administrador usa sismo_web_admin y un observador sismo_web_obs. El rol sale de la sesión
-firmada por el servidor, nunca de lo que mande el navegador. Aunque este código tuviera un
-error, la base rechaza lo que el rol no puede hacer (GRANT + RLS).
+Ese rol no es superusuario ni dueño de las tablas: solo puede lo que le dan los GRANT y las
+políticas RLS (leer los datos, cambiar los parámetros deseados y registrar comandos). Aunque este
+código tuviera un error, la base rechaza todo lo demás.
 """
 import psycopg
-from flask import g, session
+from flask import g
 
 from servidor.comun import config
 
 
-def rol_bd():
-    return "web_admin" if session.get("rol") == "administrador" else "web_obs"
-
-
 def conexion():
     if "con" not in g:
-        g.con = psycopg.connect(config.dsn(rol_bd()))
+        g.con = psycopg.connect(config.dsn("web_admin"))
     return g.con
 
 

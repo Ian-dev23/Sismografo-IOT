@@ -13,7 +13,7 @@ NIVELES = ("LEVE", "MODERADO", "FUERTE")
 ESTADOS = ("REPOSO", "VERIFICANDO", "LEVE", "MODERADO", "FUERTE", "CONFIRMADA", "ENFRIAMIENTO")
 MODOS = ("normal", "noche")
 TIPOS_EVENTO = ("inicio", "cambio_nivel", "confirmacion", "escalamiento", "fin", "descartado")
-COMANDOS = ("config", "modo", "calibrar", "confirmar", "silenciar", "armar", "desarmar")
+COMANDOS = ("config", "modo", "calibrar", "confirmar", "armar", "desarmar")
 TAMANO_MAX = 4096                      # bytes; un mensaje más grande no es del sismógrafo
 MAX_DESFASE = timedelta(days=1)        # si la hora del equipo difiere más, se usa la de llegada
 

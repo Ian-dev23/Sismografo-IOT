@@ -132,6 +132,14 @@ class Ingesta:
         cliente.subscribe([(self.base + "/lecturas", 0), (self.base + "/eventos", 1),
                            (self.base + "/estado", 1), (self.base + "/cmd/ack", 1)])
 
+    def _al_fallar(self, _c, _u):
+        # Se llama en cada intento fallido; se avisa como máximo cada 15 s para no llenar la consola.
+        ahora = time.monotonic()
+        if ahora - getattr(self, "_ultimo_aviso", 0) >= 15:
+            self._ultimo_aviso = ahora
+            log.warning("no se pudo conectar con el broker %s:%s (red, firewall o puerto bloqueado); reintentando…",
+                        config.MQTT_HOST, config.MQTT_PUERTO)
+
     def _al_desconectar(self, _c, _u, _flags, codigo, _props):
         log.warning("desconectado del broker (%s); se reintentará solo", codigo)
 
@@ -147,6 +155,7 @@ class Ingesta:
             c.tls_set(ca_certs=config.MQTT_CA or None, cert_reqs=ssl.CERT_REQUIRED)
         c.reconnect_delay_set(min_delay=1, max_delay=30)
         c.on_connect, c.on_disconnect, c.on_message = self._al_conectar, self._al_desconectar, self._al_mensaje
+        c.on_connect_fail = self._al_fallar
         self.cliente = c
         return c
 

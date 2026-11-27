@@ -1,0 +1,127 @@
+# red.py - Wi-Fi, MQTT y almacenamiento temporal sin conexión.
+# En la simulación es opcional (config.USAR_RED). Nunca bloquea el
+# ciclo de monitoreo: cada intento fallido se registra y se reintenta.
+import json
+import time
+
+try:
+    import network
+    from umqtt.simple import MQTTClient
+except ImportError:                    # firmware sin umqtt: se trabaja sin red
+    network = None
+    MQTTClient = None
+
+
+class Red:
+    def __init__(self, cfg, al_recibir_comando):
+        self.cfg = cfg
+        self.callback = al_recibir_comando
+        self.cliente = None
+        self.wifi = None
+        self.t_reintento = 0
+        self.mqtt_ok = False
+        self._reenviados = 0          # mensajes guardados sin conexión que se enviaron al reconectar
+        base = cfg.TOPICO_BASE
+        self.top = {
+            "lecturas": base + "/lecturas",
+            "eventos": base + "/eventos",
+            "estado": base + "/estado",
+            "cmd": base + "/cmd",
+            "ack": base + "/cmd/ack",
+        }
+        if network is not None and cfg.USAR_RED:
+            self.wifi = network.WLAN(network.STA_IF)
+            self.wifi.active(True)
+            self.wifi.connect(cfg.WIFI_SSID, cfg.WIFI_CLAVE)
+
+    def pendientes_enviados(self):
+        """Cuántos mensajes pendientes se enviaron al reconectar (se informa una sola vez en el estado)."""
+        n, self._reenviados = self._reenviados, 0
+        return n
+
+    def wifi_ok(self):
+        return self.wifi is not None and self.wifi.isconnected()
+
+    def rssi(self):
+        try:
+            return self.wifi.status("rssi") if self.wifi_ok() else None
+        except Exception:
+            return None
+
+    def _al_mensaje(self, topico, msg):
+        try:
+            self.callback(json.loads(msg))
+        except ValueError:
+            print("[red] comando no es JSON valido:", msg)
+
+    def mantener(self):
+        """Reconexión automática a Wi-Fi y broker (llamar en el ciclo)."""
+        if self.wifi is None or MQTTClient is None:
+            return
+        ahora = time.ticks_ms()
+        if self.mqtt_ok or time.ticks_diff(ahora, self.t_reintento) < 0:
+            if self.mqtt_ok:
+                try:
+                    self.cliente.check_msg()
+                except Exception as e:
+                    print("[red] se perdio el broker:", e)
+                    self.mqtt_ok = False
+            return
+        self.t_reintento = time.ticks_add(ahora, 5000)
+        if not self.wifi_ok():
+            print("[red] Wi-Fi sin conexion, reintentando")
+            return
+        try:
+            tls = {}
+            if self.cfg.MQTT_TLS:
+                # ssl=True + server_hostname (SNI) funciona con las versiones
+                # antiguas y nuevas de umqtt.simple. No verifica el certificado:
+                # en la fase 3 se cargará el certificado del broker (cadata).
+                tls = {"ssl": True, "ssl_params": {"server_hostname": self.cfg.MQTT_BROKER}}
+            c = MQTTClient(self.cfg.DISPOSITIVO, self.cfg.MQTT_BROKER, self.cfg.MQTT_PUERTO,
+                           user=self.cfg.MQTT_USUARIO, password=self.cfg.MQTT_CLAVE,
+                           keepalive=30, **tls)
+            c.set_last_will(self.top["estado"], b'{"online": false}', retain=True, qos=1)
+            c.set_callback(self._al_mensaje)
+            c.connect()
+            c.subscribe(self.top["cmd"], qos=1)
+            self.cliente = c
+            self.mqtt_ok = True
+            print("[red] conectado al broker", self.cfg.MQTT_BROKER)
+            self._vaciar_pendientes()
+        except Exception as e:
+            print("[red] no se pudo conectar al broker:", e)
+
+    def publicar(self, clave, datos, retener=False, qos=0, guardar=False):
+        texto = json.dumps(datos)
+        if self.mqtt_ok:
+            try:
+                self.cliente.publish(self.top[clave], texto, retain=retener, qos=qos)
+                return True
+            except Exception as e:
+                print("[red] error al publicar:", e)
+                self.mqtt_ok = False
+        if guardar:
+            self._guardar_pendiente(clave, texto)
+        return False
+
+    def _guardar_pendiente(self, clave, texto):
+        try:
+            with open(self.cfg.ARCHIVO_PENDIENTES, "a") as f:
+                f.write(clave + "\t" + texto + "\n")
+        except OSError as e:
+            print("[red] no se pudo guardar pendiente:", e)
+
+    def _vaciar_pendientes(self):
+        try:
+            with open(self.cfg.ARCHIVO_PENDIENTES) as f:
+                lineas = f.readlines()[-self.cfg.MAX_PENDIENTES:]
+        except OSError:
+            return
+        for linea in lineas:
+            clave, texto = linea.rstrip("\n").split("\t", 1)
+            self.cliente.publish(self.top[clave], texto, qos=1)
+        import os
+        os.remove(self.cfg.ARCHIVO_PENDIENTES)
+        self._reenviados = len(lineas)
+        print("[red] enviados", len(lineas), "mensajes pendientes")

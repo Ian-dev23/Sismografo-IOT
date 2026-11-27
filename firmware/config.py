@@ -32,26 +32,37 @@ DURACION_MIN_S = 2.0        # vibración sostenida antes de declarar evento
 FIN_EVENTO_S = 3.0          # tiempo bajo el umbral de salida para cerrar el evento
 ENFRIAMIENTO_S = 10.0       # pausa entre alarmas consecutivas
 ESCALAMIENTO_S = 20.0       # si nadie confirma en este tiempo, se escala
-SILENCIO_S = 60.0           # comando "silenciar": buzzer apagado temporalmente
 
 MODO_INICIAL = "normal"     # "normal" o "noche"
 ARMADO_INICIAL = True
 
-# ---------- Red (fase 3; en la simulación es opcional) ----------
-USAR_RED = False            # True para probar Wi-Fi + MQTT en Wokwi
-# Las credenciales viven en secretos.py (fuera del repositorio).
+# ---------- Red ----------
+USAR_RED = True             # False para simular sin Wi-Fi ni MQTT
+# Los datos privados viven en secretos.py (fuera del repositorio; plantilla: secretos_ejemplo.py).
+# En Wokwi, si no existe secretos.py, se usan la red abierta "Wokwi-GUEST" y el broker público.
 try:
-    from secretos import WIFI_SSID, WIFI_CLAVE, MQTT_USUARIO, MQTT_CLAVE
+    import secretos as _s
 except ImportError:
-    WIFI_SSID, WIFI_CLAVE = "Wokwi-GUEST", ""   # red abierta del simulador
-    MQTT_USUARIO = MQTT_CLAVE = None
-# Montaje real: broker HiveMQ CE en la PC servidor (IP de la PC en la red local),
-# puerto 8883 con TLS y usuario/clave de la extensión File RBAC.
-# Simulación: Wokwi gratuito no llega a la PC local, así que la prueba de red
-# usa el broker público de HiveMQ (solo para aprendizaje y pruebas).
-MQTT_BROKER = "broker.hivemq.com"
-MQTT_PUERTO = 8883          # 1883 si se quiere probar sin TLS
-MQTT_TLS = True
+    _s = None
+
+
+def _dato(nombre, defecto):
+    return getattr(_s, nombre, defecto) if _s is not None else defecto
+
+
+WIFI_SSID = _dato("WIFI_SSID", "Wokwi-GUEST")      # red abierta del simulador
+WIFI_CLAVE = _dato("WIFI_CLAVE", "")
+MQTT_USUARIO = _dato("MQTT_USUARIO", None)
+MQTT_CLAVE = _dato("MQTT_CLAVE", None)
+# DEBE ser idéntico al DISPOSITIVO_ID del .env del servidor: así se enlazan equipo y servidor.
+DISPOSITIVO = _dato("DISPOSITIVO", DISPOSITIVO)
+# Pruebas con Wokwi: broker público de HiveMQ (solo para aprendizaje; cualquiera puede leer los
+# mensajes, por eso el nombre del equipo debe ser único). Montaje real: el broker HiveMQ CE de la
+# PC servidor (IP de la PC), puerto 8883, TLS y usuario/clave de File RBAC; se ponen en secretos.py.
+MQTT_BROKER = _dato("MQTT_BROKER", "broker.hivemq.com")
+MQTT_PUERTO = _dato("MQTT_PUERTO", 1883)
+MQTT_TLS = _dato("MQTT_TLS", False)
+ZONA_HORARIA_S = -5 * 3600  # Panamá: UTC-5 todo el año
 TOPICO_BASE = "utp/sismografo/" + DISPOSITIVO
 ARCHIVO_PENDIENTES = "pendientes.jsonl"
 MAX_PENDIENTES = 200

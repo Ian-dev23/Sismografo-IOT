@@ -2,6 +2,10 @@
 # Es lógica pura (no toca pines): recibe el tiempo en ms y el pico y RMS
 # de cada ventana, y devuelve los eventos que se deben registrar o
 # publicar. Así se puede probar igual en la PC y en el ESP32.
+#
+# ALARMA ENCLAVADA: una alarma sonora NO se apaga sola. Si el temblor termina
+# sin que nadie la confirme, el evento se cierra pero la alarma sigue activa
+# (LEDs y buzzer) hasta que se confirme con el botón físico o desde el dashboard.
 
 REPOSO = "REPOSO"
 VERIFICANDO = "VERIFICANDO"
@@ -23,13 +27,12 @@ class GestorAlarmas:
         self.fin_evento = int(cfg.FIN_EVENTO_S * 1000)
         self.enfriamiento = int(cfg.ENFRIAMIENTO_S * 1000)
         self.escalamiento = int(cfg.ESCALAMIENTO_S * 1000)
-        self.silencio = int(cfg.SILENCIO_S * 1000)
         self.modo = cfg.MODO_INICIAL
         self.armado = cfg.ARMADO_INICIAL
         self.estado = REPOSO
         self.contador = 0
         self.t_fin_enfriamiento = 0
-        self.silencio_hasta = 0
+        self.snap = None            # evento ya terminado cuya alarma sigue sin confirmar
         self._limpiar_evento()
 
     # ------------------------------------------------------------------
@@ -84,10 +87,30 @@ class GestorAlarmas:
         d.update(extra)
         return d
 
+    def _instantanea(self):
+        return {"evento_id": self.contador, "nivel": self.nivel_max, "pico": self.pico_max,
+                "rms": self.rms_max, "duracion": (self.t_ultimo - self.t_inicio) / 1000,
+                "t_alarma": self.t_alarma, "escalada": self.escalada, "modo": self.modo}
+
+    def _evento_snap(self, tipo, t, **extra):
+        v = self.snap
+        d = {"tipo": tipo, "evento_id": v["evento_id"], "t_ms": t, "nivel": NOMBRE_NIVEL[v["nivel"]],
+             "pico_max_g": round(v["pico"], 3), "rms_max_g": round(v["rms"], 3),
+             "duracion_s": round(v["duracion"], 1), "modo": v["modo"], "sonora": True}
+        d.update(extra)
+        return d
+
+    def alarma_pendiente(self):
+        """True mientras haya una alarma sonora sin confirmar (en curso o de un evento ya terminado)."""
+        return self.snap is not None or (self.estado in ESTADOS_ALARMA and self.alarma_sonora())
+
     # ------------------------------------------------------------------
     def actualizar(self, t, pico, rms):
         """Se llama en cada paso de ventana (cada 0,5 s). Devuelve eventos."""
         ev = []
+        if self.snap is not None and not self.snap["escalada"] and t - self.snap["t_alarma"] >= self.escalamiento:
+            self.snap["escalada"] = True        # la alarma enclavada también escala si nadie la atiende
+            ev.append(self._evento_snap("escalamiento", t))
         activo = self._activo(pico)
         nivel = self.nivel_de(pico)
 
@@ -111,6 +134,8 @@ class GestorAlarmas:
                     self.contador += 1
                     self.estado = NOMBRE_NIVEL[self.nivel_max]
                     self.t_alarma = t
+                    if self.alarma_sonora():
+                        self.snap = None          # la alarma nueva toma el relevo de la anterior
                     ev.append(self._evento("inicio", t))
             else:
                 ev.append(self._evento("descartado", t, motivo="duracion menor al minimo"))
@@ -128,9 +153,13 @@ class GestorAlarmas:
                 self.t_alarma = t
                 self.escalada = False
                 self.confirmado_por = None
+                if self.alarma_sonora():
+                    self.snap = None
                 ev.append(self._evento("cambio_nivel", t))
         elif t - self.t_ultimo >= self.fin_evento:
             ev.append(self._evento("fin", t, confirmado_por=self.confirmado_por))
+            if self.estado in ESTADOS_ALARMA and self.alarma_sonora():
+                self.snap = self._instantanea()   # termina el temblor, pero la alarma sigue hasta confirmarla
             self.estado = ENFRIAMIENTO
             self.t_fin_enfriamiento = t + self.enfriamiento
             self._limpiar_evento()
@@ -153,16 +182,20 @@ class GestorAlarmas:
 
     # ------------------------------------------------------------------
     def confirmar(self, t, origen):
-        if self.estado not in ESTADOS_ALARMA:
-            return []
-        self.estado = CONFIRMADA
-        self.escalada = False
-        self.confirmado_por = origen
-        return [self._evento("confirmacion", t, origen=origen,
-                             respuesta_s=round((t - self.t_alarma) / 1000, 1))]
-
-    def silenciar(self, t):
-        self.silencio_hasta = t + self.silencio
+        """Único modo de apagar una alarma: botón físico (origen 'boton') o dashboard ('dashboard')."""
+        if self.estado in ESTADOS_ALARMA:
+            self.snap = None
+            self.estado = CONFIRMADA
+            self.escalada = False
+            self.confirmado_por = origen
+            return [self._evento("confirmacion", t, origen=origen,
+                                 respuesta_s=round((t - self.t_alarma) / 1000, 1))]
+        if self.snap is not None:
+            ev = self._evento_snap("confirmacion", t, origen=origen,
+                                   respuesta_s=round((t - self.snap["t_alarma"]) / 1000, 1))
+            self.snap = None
+            return [ev]
+        return []
 
     def configurar(self, datos):
         """Aplica un comando remoto de configuración (diccionario)."""
@@ -195,15 +228,20 @@ class GestorAlarmas:
         e = self.estado
         if not self.armado:
             return (lento, 0, 0, 0)
+        if self.snap is not None and e not in ESTADOS_ALARMA:
+            return self._patron(self.snap["nivel"], self.snap["escalada"], self.snap["t_alarma"], True, t)
         if e in (REPOSO, VERIFICANDO, ENFRIAMIENTO):
             return (1, 0, 0, 0)
         if e == CONFIRMADA:
             return (0, 1 if self.nivel_max < 3 else 0, 1 if self.nivel_max == 3 else 0, 0)
-        suena = self.alarma_sonora() and t >= self.silencio_hasta
-        if self.escalada:
+        return self._patron(self.nivel_max, self.escalada, self.t_alarma, self.alarma_sonora(), t)
+
+    def _patron(self, nivel, escalada, t_alarma, suena, t):
+        rapido = (t // 250) % 2
+        if escalada:
             return (0, 1 - rapido, rapido, 1 if suena else 0)
-        if e == LEVE:
-            return (0, 1, 0, 1 if suena and (t - self.t_alarma) % 3000 < 150 else 0)
-        if e == MODERADO:
-            return (0, rapido, 0, 1 if suena and (t - self.t_alarma) % 1000 < 200 else 0)
+        if nivel == 1:
+            return (0, 1, 0, 1 if suena and (t - t_alarma) % 3000 < 150 else 0)
+        if nivel == 2:
+            return (0, rapido, 0, 1 if suena and (t - t_alarma) % 1000 < 200 else 0)
         return (0, 0, rapido, 1 if suena else 0)   # FUERTE

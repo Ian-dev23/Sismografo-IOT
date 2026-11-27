@@ -169,3 +169,20 @@ def test_confirmacion_desde_el_dashboard_registra_el_usuario(servicio, bd):
     pub(servicio, "eventos", evento("confirmacion", 9000, origen="dashboard", respuesta_s=1.5))
     pub(servicio, "eventos", evento("fin", 20000, duracion_s=10.0, confirmado_por="dashboard"))
     assert una_fila(bd, "SELECT confirmado_por, respuesta_s FROM sismo.eventos") == ("web:ian", 1.5)
+
+
+def test_confirmar_tambien_cubre_los_eventos_anteriores_sin_confirmar(servicio, bd):
+    pub(servicio, "eventos", evento("inicio", 7500, evento_id=1))
+    pub(servicio, "eventos", evento("fin", 20000, evento_id=1, duracion_s=12.0))        # termina sin confirmar
+    pub(servicio, "eventos", evento("inicio", 90000, evento_id=2))
+    pub(servicio, "eventos", evento("confirmacion", 95000, evento_id=2, origen="boton", respuesta_s=5.0))
+    filas = bd.execute("SELECT evento_num, confirmado_por FROM sismo.eventos ORDER BY evento_num").fetchall()
+    assert filas == [(1, "boton"), (2, "boton")]
+
+
+def test_confirmacion_despues_del_fin_llega_al_evento_cerrado(servicio, bd):
+    pub(servicio, "eventos", evento("inicio", 7500, evento_id=1))
+    pub(servicio, "eventos", evento("fin", 20000, evento_id=1, duracion_s=12.0))
+    assert bd.execute("SELECT confirmado_por, fin IS NOT NULL FROM sismo.eventos").fetchone() == (None, True)
+    pub(servicio, "eventos", evento("confirmacion", 60000, evento_id=1, origen="boton", respuesta_s=52.5))
+    assert bd.execute("SELECT confirmado_por, respuesta_s FROM sismo.eventos").fetchone() == ("boton", 52.5)

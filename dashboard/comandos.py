@@ -6,7 +6,7 @@ la tabla configuracion que representan lo pedido (parámetros deseados).
 """
 import math
 
-COMANDOS = ("config", "modo", "calibrar", "confirmar", "silenciar", "armar", "desarmar")
+COMANDOS = ("config", "modo", "calibrar", "confirmar", "armar", "desarmar")
 
 
 class ComandoInvalido(ValueError):
@@ -59,4 +59,4 @@ def validar(cmd, datos):
         return {"valor": valor}, {"modo": valor}
     if cmd in ("armar", "desarmar"):
         return {}, {"armado": cmd == "armar"}
-    return {}, {}          # calibrar, confirmar, silenciar: no llevan datos ni cambian la configuración
+    return {}, {}          # calibrar y confirmar: no llevan datos ni cambian la configuración

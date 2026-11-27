@@ -114,6 +114,14 @@ def guardar_evento(con, disp, ev):
         "INSERT INTO mensajes_evento (evento_id, dispositivo_id, sesion, t_ms, tipo, ts, json) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
         (evento_id, disp, ev["sesion"], ev["t_ms"], tipo, ts, Jsonb(ev["crudo"])))
+    if tipo == "confirmacion":
+        # Una confirmación apaga la alarma del equipo: también cubre los eventos anteriores que
+        # seguían sin confirmar (el equipo solo recuerda la alarma más reciente).
+        con.execute(
+            "UPDATE eventos SET confirmado_por = %s, confirmado_en = %s "
+            "WHERE dispositivo_id = %s AND sesion = %s AND NOT descartado AND sonora "
+            "AND confirmado_por IS NULL AND evento_num < %s",
+            (_quien_confirmo(con, disp, ev["origen"]), ts, disp, ev["sesion"], ev["evento_num"]))
     return True
 
 

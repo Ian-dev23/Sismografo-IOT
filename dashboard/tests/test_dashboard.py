@@ -121,13 +121,15 @@ def test_cabeceras_y_cookie_de_sesion(cliente):
     assert "<script>" not in r.get_data(as_text=True) and " style=" not in r.get_data(as_text=True)
 
 
-# ------------------------------------------------------------------ roles en la interfaz
-def test_el_administrador_ve_los_botones_de_la_alarma_y_el_observador_no(app):
-    admin, obs = app.test_client(), app.test_client()
+# ------------------------------------------------------------------ un solo tipo de usuario
+def test_solo_existe_el_administrador(app):
+    otro = app.test_client()
+    r = entrar(otro, "obs-t", CLAVE_OBS)                   # cuenta heredada con rol 'observador': no entra
+    assert r.status_code == 401
+    admin = app.test_client()
     como_admin(admin)
-    assert entrar(obs, "obs-t", CLAVE_OBS).status_code == 302
-    assert 'id="btn-confirmar"' in admin.get("/").get_data(as_text=True)
-    assert 'id="btn-confirmar"' not in obs.get("/").get_data(as_text=True)
+    html = admin.get("/").get_data(as_text=True)
+    assert 'id="btn-confirmar"' in html and "Silenciar" not in html and "Observador" not in html
 
 
 # ------------------------------------------------------------------ estado en vivo
@@ -144,32 +146,99 @@ def test_estado_sin_datos_en_linea_y_sin_conexion(cliente, bd):
     assert d["equipo"]["estado"] == "SIN_CONEXION" and d["equipo"]["desde"].endswith("-05:00")
 
 
-def test_alarma_activa_se_muestra_solo_con_el_equipo_en_linea(cliente, bd):
+def evento(bd, num, nivel="FUERTE", sonora=True, fin=False, confirmado=False, sesion=0, inicio="now()"):
+    bd.execute(
+        "INSERT INTO sismo.eventos (dispositivo_id, sesion, evento_num, inicio, fin, nivel, pico_max_g, rms_max_g, modo, sonora, "
+        "confirmado_por, confirmado_en) VALUES (%s, %s, %s, " + inicio + ", " + ("now()" if fin else "NULL") + ", %s, 0.47, 0.3, 'normal', %s, "
+        + ("'boton'" if confirmado else "NULL") + ", " + ("now()" if confirmado else "NULL") + ")", (DISP, sesion, num, nivel, sonora))
+
+
+def test_la_alarma_sigue_pendiente_cuando_el_temblor_termina_hasta_confirmarla(cliente, bd):
     como_admin(cliente)
-    bd.execute("INSERT INTO sismo.eventos (dispositivo_id, evento_num, inicio, nivel, pico_max_g, rms_max_g, modo, sonora) "
-               "VALUES (%s, 1, now(), 'FUERTE', 0.47, 0.3, 'normal', true)", (DISP,))
+    evento(bd, 1)
     assert cliente.get("/api/estado").get_json()["alarma"] is None           # equipo sin datos: no se afirma nada
     poner_equipo_en_linea(bd)
     a = cliente.get("/api/estado").get_json()["alarma"]
-    assert a["nivel"] == "FUERTE" and a["sonora"] and not a["confirmada"] and not a["escalada"]
-    bd.execute("UPDATE sismo.eventos SET confirmado_por = 'web:ian', confirmado_en = now()")
+    assert a["estado"] == "pendiente" and a["nivel"] == "FUERTE" and a["sonora"] and a["en_curso"] and not a["escalada"]
+    bd.execute("UPDATE sismo.eventos SET fin = now()")                        # el temblor termina, nadie confirmó
     a = cliente.get("/api/estado").get_json()["alarma"]
-    assert a["confirmada"] and a["confirmado_por"] == "web:ian"
-    bd.execute("UPDATE sismo.eventos SET fin = now()")
+    assert a["estado"] == "pendiente" and not a["en_curso"]
+    bd.execute("UPDATE sismo.eventos SET confirmado_por = 'boton', confirmado_en = now()")   # se confirma
     assert cliente.get("/api/estado").get_json()["alarma"] is None
+
+
+def test_evento_en_curso_confirmado_y_evento_silencioso(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, confirmado=True)                                            # en curso, ya confirmado
+    assert cliente.get("/api/estado").get_json()["alarma"]["estado"] == "confirmada"
+    bd.execute("TRUNCATE sismo.eventos CASCADE")
+    evento(bd, 2, nivel="LEVE", sonora=False)                                 # modo noche: se registra en silencio
+    a = cliente.get("/api/estado").get_json()["alarma"]
+    assert a["estado"] == "silencio" and a["sonora"] is False
+
+
+def test_varias_alarmas_pendientes_se_resumen_y_el_arranque_viejo_se_ignora(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, nivel="LEVE", fin=True, sesion=1, inicio="now() - interval '5 minutes'")      # de un arranque anterior
+    evento(bd, 1, nivel="MODERADO", fin=True, sesion=2, inicio="now() - interval '2 minutes'")
+    evento(bd, 2, nivel="FUERTE", sesion=2)
+    a = cliente.get("/api/estado").get_json()["alarma"]
+    assert a["pendientes"] == 2 and a["nivel"] == "FUERTE"                    # la del arranque 1 ya no cuenta
+
+
+def test_la_alarma_no_se_muestra_si_el_equipo_esta_sin_conexion(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, fin=True)
+    bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online) VALUES (%s, now() + interval '1 second', false)", (DISP,))
+    bd.execute("UPDATE sismo.estado_dispositivo SET recibido_en = now() + interval '1 second' WHERE NOT online")
+    assert cliente.get("/api/estado").get_json()["alarma"] is None
+
+
+# ------------------------------------------------------------------ avisos en tiempo real
+def mensaje(bd, tipo, t_ms, descartado=False, num=None, nivel="MODERADO", extra="{}"):
+    fila = None if descartado else bd.execute(
+        "SELECT id FROM sismo.eventos WHERE dispositivo_id = %s AND evento_num = %s", (DISP, num)).fetchone()
+    eid = fila[0] if fila else bd.execute(
+        "INSERT INTO sismo.eventos (dispositivo_id, evento_num, t_ms_ref, descartado, inicio, nivel, pico_max_g, rms_max_g, modo, sonora) "
+        "VALUES (%s, %s, %s, %s, now(), %s, 0.2, 0.1, 'normal', %s) RETURNING id",
+        (DISP, num, t_ms if descartado else None, descartado, nivel, not descartado)).fetchone()[0]
+    bd.execute("INSERT INTO sismo.mensajes_evento (evento_id, dispositivo_id, t_ms, tipo, ts, json) VALUES (%s, %s, %s, %s, now(), %s)",
+               (eid, DISP, t_ms, tipo, extra))
+
+
+def test_novedades_historial_y_cursor(cliente, bd):
+    como_admin(cliente)
+    d = cliente.get("/api/novedades").get_json()
+    assert d["items"] == [] and d["historial"] is True and d["ultimo"] == 0
+    mensaje(bd, "descartado", 100, descartado=True)
+    mensaje(bd, "inicio", 200, num=1)
+    d = cliente.get("/api/novedades").get_json()
+    assert [i["tipo"] for i in d["items"]] == ["descartado", "inicio"]          # del más viejo al más nuevo
+    assert d["items"][0]["replica"] is True and d["items"][1]["replica"] is False
+    cursor = d["ultimo"]
+    assert cliente.get(f"/api/novedades?desde={cursor}").get_json()["items"] == []
+    mensaje(bd, "cambio_nivel", 300, num=1, nivel="FUERTE")
+    nuevos = cliente.get(f"/api/novedades?desde={cursor}").get_json()
+    assert [i["tipo"] for i in nuevos["items"]] == ["cambio_nivel"] and nuevos["historial"] is False
+
+
+def test_novedades_confirmacion_trae_el_origen_y_la_respuesta(cliente, bd):
+    como_admin(cliente)
+    mensaje(bd, "confirmacion", 400, num=1, extra='{"origen": "boton", "respuesta_s": 14.4}')
+    it = cliente.get("/api/novedades").get_json()["items"][0]
+    assert it["origen"] == "boton" and it["respuesta_s"] == 14.4
+
+
+def test_novedades_exige_sesion(cliente):
+    assert cliente.get("/api/novedades").status_code == 401
 
 
 # ------------------------------------------------------------------ comandos
 def post_json(cliente, t, ruta, cuerpo):
     return cliente.post(ruta, json=cuerpo, headers={"X-CSRF-Token": t})
-
-
-def test_el_observador_no_puede_enviar_comandos(app, bd):
-    obs = app.test_client()
-    entrar(obs, "obs-t", CLAVE_OBS)
-    r = post_json(obs, token(obs, "/acerca"), "/api/comando", {"cmd": "confirmar"})
-    assert r.status_code == 403
-    assert bd.execute("SELECT count(*) FROM sismo.comandos").fetchone()[0] == 0
 
 
 def test_comando_sin_token_csrf_se_rechaza(cliente):
@@ -213,6 +282,7 @@ def test_comando_sin_respuesta_tras_15_segundos(cliente, bd):
     {"cmd": "config", "leve": 0.05, "moderado": 0.15, "fuerte": 0.3},                         # falta la duración
     {"cmd": "modo", "valor": "dia"},
     {"cmd": "formatear"},
+    {"cmd": "silenciar"},                                                                      # ya no existe
 ])
 def test_comandos_invalidos_se_rechazan_sin_tocar_la_base(cliente, bd, cuerpo):
     t = como_admin(cliente)

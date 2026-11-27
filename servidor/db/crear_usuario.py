@@ -1,8 +1,9 @@
 """Crea o actualiza un usuario del dashboard. La clave se pide por teclado y se guarda con hash.
 
 Uso:
-    python -m servidor.db.crear_usuario admin administrador
-    python -m servidor.db.crear_usuario observador observador
+    python -m servidor.db.crear_usuario admin
+
+El dashboard tiene un solo tipo de usuario: el administrador (ve y controla).
 """
 import argparse
 import getpass
@@ -16,7 +17,8 @@ from servidor.comun import config, seguridad
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("usuario", help="3 a 32 caracteres: minúsculas, números, punto, guion o guion bajo")
-    p.add_argument("rol", choices=["administrador", "observador"])
+    p.add_argument("rol", nargs="?", default="administrador", choices=["administrador"],
+                   help="solo existe el administrador (se acepta por compatibilidad)")
     a = p.parse_args()
 
     clave = getpass.getpass("Clave del usuario (mínimo 10 caracteres): ")

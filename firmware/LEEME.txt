@@ -1,0 +1,38 @@
+FIRMWARE DEL SISMÓGRAFO (ESP32 + MicroPython)
+=============================================
+
+Sirve igual para el simulador Wokwi y para la placa real.
+
+CÓMO PROBARLO EN WOKWI (conectado a tu servidor)
+1. En wokwi.com crea un proyecto "MicroPython on ESP32".
+2. Reemplaza diagram.json por el de esta carpeta.
+3. Crea un archivo por cada .py de esta carpeta, con el mismo nombre:
+   main.py, config.py, sensor.py, alarmas.py, indicadores.py, red.py, pruebas.py, ssd1306.py
+   (main.py reemplaza al de la plantilla).
+4. En config.py cambia DISPOSITIVO por el nombre ÚNICO de tu equipo. Debe ser IDÉNTICO al
+   DISPOSITIVO_ID del archivo .env del servidor (por ejemplo sismo-1gs132-56258d).
+   Opcional: en vez de editar config.py, crea secretos.py con DISPOSITIVO = "..." (ver secretos_ejemplo.py).
+5. En config.py, ESCENARIO = "secuencia" (reposo -> golpes -> vibración sostenida) o "manual".
+6. Pulsa Play. Con el botón azul se confirma la alarma.
+
+El equipo se conecta a la red abierta "Wokwi-GUEST" y publica en el broker público broker.hivemq.com
+(puerto 1883, sin TLS). Ese broker no tiene contraseña: cualquiera que conozca tus tópicos puede leer
+tus mensajes o enviarte comandos, por eso el nombre del equipo debe ser único. Úsalo solo para pruebas.
+En el servidor, el .env debe tener MQTT_HOST=broker.hivemq.com, MQTT_PUERTO=1883 y MQTT_TLS=0.
+
+CÓMO FUNCIONA LA ALARMA
+- Una alarma sonora NO se apaga sola. Si el temblor termina, la alarma sigue activa (LEDs y buzzer)
+  hasta que se confirme con el botón físico (GPIO33) o desde el dashboard.
+- Si nadie la confirma en 20 s pasa a "SIN ATENDER".
+- No existe el comando "silenciar".
+- Un golpe corto o pequeño que no cumple duración mínima se informa como evento "descartado"
+  (el dashboard lo avisa como "réplica").
+
+MONTAJE REAL
+- Pon ESCENARIO = "manual" en config.py (desactiva la señal sintética: la vibración es real).
+- Crea secretos.py (NO se sube a git) a partir de secretos_ejemplo.py con la red Wi-Fi del aula,
+  la IP de la PC servidor, el puerto 8883, TLS y el usuario/clave de HiveMQ CE (File RBAC).
+- Si aparece "no module named umqtt", instala umqtt.simple en la placa con mip.
+
+NOTA: la sincronización de hora por NTP y la conexión TLS no se probaron en Wokwi ni en la placa real.
+Sin hora real, los mensajes salen sin "ts" y el servidor usa la hora de llegada.

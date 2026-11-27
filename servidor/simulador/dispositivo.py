@@ -72,6 +72,7 @@ class Simulador:
         c.will_set(self.base + "/estado", '{"online": false}', qos=1, retain=True)
         c.reconnect_delay_set(1, 10)
         c.on_connect = self._al_conectar
+        c.on_connect_fail = self._al_fallar
         c.on_message = lambda _c, _u, m: self.cola_cmd.put(m.payload)
         return c
 
@@ -82,6 +83,13 @@ class Simulador:
         cliente.subscribe(self.base + "/cmd", 1)
         self.en_linea = True
         print("[red] conectado al broker")
+
+    def _al_fallar(self, _c, _u):
+        ahora = time.monotonic()
+        if ahora - getattr(self, "_ultimo_aviso", 0) >= 15:
+            self._ultimo_aviso = ahora
+            print(f"[red] no se pudo conectar con el broker {config.MQTT_HOST}:{config.MQTT_PUERTO} "
+                  "(red, firewall o puerto bloqueado); reintentando…")
 
     def conectar(self):
         self.cliente.connect_async(config.MQTT_HOST, config.MQTT_PUERTO, keepalive=30)
@@ -201,8 +209,6 @@ class Simulador:
             print("[cmd] calibrando 2 s (el equipo real mide el reposo)")
         elif cmd == "confirmar":
             self._emitir(self.gestor.confirmar(self._t_ms(), "dashboard"))
-        elif cmd == "silenciar":
-            self.gestor.silenciar(self._t_ms())
         else:
             print("[cmd] desconocido:", d)
             return
