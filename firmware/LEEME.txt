@@ -12,7 +12,9 @@ CÓMO PROBARLO EN WOKWI (conectado a tu servidor)
 4. En config.py cambia DISPOSITIVO por el nombre ÚNICO de tu equipo. Debe ser IDÉNTICO al
    DISPOSITIVO_ID del archivo .env del servidor (por ejemplo sismo-1gs132-56258d).
    Opcional: en vez de editar config.py, crea secretos.py con DISPOSITIVO = "..." (ver secretos_ejemplo.py).
-5. En config.py, ESCENARIO = "secuencia" (reposo -> golpes -> vibración sostenida) o "manual".
+5. config.py ya trae ESCENARIO = "manual": el equipo NO genera ningún temblor por sí solo. Los temblores
+   los provocas tú moviendo los controles del MPU-6050 en Wokwi (ver "USO MANUAL" más abajo).
+   (Para una demostración automática: ESCENARIO = "secuencia", que hace golpes y una vibración sostenida.)
 6. Pulsa Play. Con el botón azul se confirma la alarma.
 
 El equipo se conecta a la red abierta "Wokwi-GUEST" y publica en el broker público broker.hivemq.com
@@ -20,13 +22,23 @@ El equipo se conecta a la red abierta "Wokwi-GUEST" y publica en el broker públ
 tus mensajes o enviarte comandos, por eso el nombre del equipo debe ser único. Úsalo solo para pruebas.
 En el servidor, el .env debe tener MQTT_HOST=broker.hivemq.com, MQTT_PUERTO=1883 y MQTT_TLS=0.
 
+USO MANUAL DEL ACELERÓMETRO EN WOKWI
+- Al arrancar, el equipo se calibra (unos 2 s) con los valores que tenga el MPU-6050 en ese momento: no los muevas.
+- El filtro pasa-altos quita la gravedad y todo lo que no cambia: un valor que se deja FIJO deja de contar en
+  alrededor de 1 segundo. Lo que cuenta es el CAMBIO.
+- Un movimiento brusco de un control = golpe corto: se informa como RÉPLICA (no llega a temblor).
+- Para un TEMBLOR hay que mantener la vibración más de 2 segundos: mueve el control de un lado a otro, como si
+  sacudieras el sensor, durante varios segundos. Cuanto más amplio el movimiento (en g), más alto el nivel:
+  0,05 g leve, 0,15 g medio, 0,30 g fuerte.
+
 CÓMO FUNCIONA LA ALARMA
 - Una alarma sonora NO se apaga sola. Si el temblor termina, la alarma sigue activa (LEDs y buzzer)
   hasta que se confirme con el botón físico (GPIO33) o desde el dashboard.
 - Si nadie la confirma en 20 s pasa a "SIN ATENDER".
 - No existe el comando "silenciar".
 - Un golpe corto o pequeño que no cumple duración mínima se informa como evento "descartado"
-  (el dashboard lo avisa como "réplica").
+  (el dashboard lo avisa como "réplica")
+- Niveles: LEVE (verde), MEDIO (amarillo; internamente "MODERADO") y FUERTE (rojo).
 
 MONTAJE REAL
 - Pon ESCENARIO = "manual" en config.py (desactiva la señal sintética: la vibración es real).

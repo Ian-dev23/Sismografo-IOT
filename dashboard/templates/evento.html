@@ -29,8 +29,8 @@
   {% for m in linea %}
     <li><span class="hora">{{ m.ts|hora }}</span>
       <span>{% set d = m.datos %}
-      {% if m.tipo == 'inicio' %}<strong>Inicio</strong> · nivel {{ d.nivel }}
-      {% elif m.tipo == 'cambio_nivel' %}<strong>Cambio de nivel</strong> a {{ d.nivel }} · pico {{ (d.pico_max_g)|g }} g
+      {% if m.tipo == 'inicio' %}<strong>Inicio</strong> · nivel {{ d.nivel|nivel_txt }}
+      {% elif m.tipo == 'cambio_nivel' %}<strong>Cambio de nivel</strong> a {{ d.nivel|nivel_txt }} · pico {{ (d.pico_max_g)|g }} g
       {% elif m.tipo == 'confirmacion' %}<strong>Confirmación</strong> · origen: {{ 'botón físico' if d.origen == 'boton' else 'panel web' }}{% if d.respuesta_s is not none %} · en {{ d.respuesta_s|seg }}{% endif %}
       {% elif m.tipo == 'escalamiento' %}<strong>SIN ATENDER</strong> · nadie confirmó a tiempo
       {% elif m.tipo == 'fin' %}<strong>Fin</strong> · duración {{ d.duracion_s|seg }} · pico {{ (d.pico_max_g)|g }} g

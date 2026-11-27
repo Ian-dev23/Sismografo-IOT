@@ -10,11 +10,12 @@ Las imágenes marcadas como *[Captura pendiente]* las agrega el grupo después d
 
 ## 1. Qué hace el sistema
 Un ESP32 con un acelerómetro MPU‑6050 mide la vibración, decide en el propio equipo si hay un **temblor** y de qué
-nivel (**leve, moderado o fuerte**), avisa con LEDs, buzzer y pantalla OLED, y envía los datos por Wi‑Fi a la PC servidor.
+nivel (**leve, medio o fuerte**), avisa con LEDs, buzzer y pantalla OLED, y envía los datos por Wi‑Fi a la PC servidor.
 El dashboard muestra esos datos en tiempo real, guarda el historial y permite controlar el equipo a distancia.
 
 - **Temblor:** una vibración sostenida que supera el umbral durante la duración mínima (valores iniciales: umbral
-  leve 0,05 g, moderado 0,15 g, fuerte 0,30 g; duración mínima 2 s).
+  leve 0,05 g, medio 0,15 g, fuerte 0,30 g; duración mínima 2 s). Colores: **leve = verde, medio = amarillo, fuerte = rojo**
+  (el reposo se muestra en azul).
 - **Réplica:** un golpe corto o pequeño que **no** cumple esos parámetros (por ejemplo un portazo o un paso). No activa alarma,
   pero se registra y se avisa en el dashboard.
 
@@ -32,7 +33,6 @@ El dashboard muestra esos datos en tiempo real, guarda el historial y permite co
   `SIN CONEXIÓN desde hh:mm` cuando el equipo avisó que se desconectó; `SIN DATOS` si dejaron de llegar lecturas.
 - **Modo:** NORMAL o NOCHE, y ARMADO o DESARMADO.
 - **Campana:** abre el panel de notificaciones (el número rojo son las no leídas).
-- **Sonido:** botón "Activar sonido" (ver sección 5).
 - **Banner de alarma:** aparece debajo del menú cuando hay una alarma (ver sección 4).
 
 ## 4. Alarmas: cómo funcionan
@@ -41,7 +41,7 @@ El dashboard muestra esos datos en tiempo real, guarda el historial y permite co
 - Se confirma de dos formas: con el botón **"Confirmar alarma"** del banner (o de la pantalla Control), o con el
   **botón físico** del equipo.
 - Si nadie la atiende en 20 s, el banner pasa a **SIN ATENDER** (parpadea suave) y el equipo cambia su patrón de aviso.
-- **Modo noche:** los temblores leves y moderados se registran **en silencio** (banner gris, sin sonido); solo los
+- **Modo noche:** los temblores leves y medios se registran **en silencio** (banner gris, sin sonido); solo los
   fuertes suenan.
 - Al confirmar se registra quién la confirmó (botón físico o usuario del panel) y en cuántos segundos respondió.
 - No existe silencio temporal: la única forma de apagar la alarma es confirmarla.
@@ -49,13 +49,18 @@ El dashboard muestra esos datos en tiempo real, guarda el historial y permite co
 *[Captura pendiente: banner de alarma FUERTE]* · *[Captura pendiente: banner SIN ATENDER]*
 
 ## 5. Sonido en el navegador
-Los navegadores bloquean el audio hasta que la persona interactúa con la página. Por eso:
-1. Pulse **"Activar sonido"** una vez al abrir el dashboard (se oye un pitido de prueba).
-2. Si cambia de pantalla, basta un clic en cualquier parte para reanudarlo.
-3. Cada nivel tiene su patrón: leve = pitido corto espaciado; moderado = pitidos más seguidos; fuerte = tono continuo
-   alternado; sin atender = más rápido. El sonido se detiene solo al confirmar la alarma.
+No hay botones de sonido: la alarma suena sola mientras esté pendiente y se apaga al confirmarla.
+Los navegadores bloquean el audio hasta que la persona interactúa con la página, así que:
+1. En cada pantalla que abra, el sonido se activa con el **primer clic o tecla** (por ejemplo, al entrar o al
+   cambiar de sección).
+2. Si salta una alarma antes de ese primer clic, el banner dice *"Haga clic en cualquier parte de la página para
+   activar el sonido de la alarma"*.
+3. Para que suene sin ningún clic previo, en Chrome o Edge permita el sonido del sitio: icono del candado de la barra
+   de direcciones → Configuración del sitio → Sonido → Permitir.
+4. Cada nivel tiene su patrón: leve = pitido corto espaciado; medio = pitidos más seguidos; fuerte = tono continuo
+   alternado; sin atender = más rápido.
 
-Para la demostración, deje el sonido activado en la pantalla Monitor y compruebe antes que el volumen de la PC está subido.
+Para la demostración, compruebe antes que el volumen de la PC está subido y haga un clic en la página al empezar.
 
 ## 6. Notificaciones de cada temblor y réplica
 Cada vez que el equipo detecta algo llega un aviso en tiempo real:
@@ -79,7 +84,6 @@ Cada vez que el equipo detecta algo llega un aviso en tiempo real:
 Intensidad actual en g con una barra y las marcas de los umbrales; máximo del último evento; estado de la alarma y del modo;
 **sismograma** de pico (azul) y RMS (verde punteado) con ventanas de 1, 5 y 30 minutos, franjas de color por nivel,
 marcas **×** para las réplicas y huecos "Sin datos" cuando se pierde la conexión; y los últimos eventos.
-El botón **Pantalla completa** agranda el monitor para proyectarlo (el banner de alarma sigue visible).
 
 *[Captura pendiente: monitor con un evento]*
 
@@ -107,7 +111,7 @@ Solo usa los eventos que registró este equipo.
 
 ### Control
 Cada comando muestra **"Enviado…"** hasta que el equipo responde y luego **"Aplicado ✔ hh:mm"**.
-- **Umbrales y duración mínima:** deben cumplir leve < moderado < fuerte; la duración va de 0,5 a 30 s.
+- **Umbrales y duración mínima:** deben cumplir leve < medio < fuerte; la duración va de 0,5 a 30 s.
 - **Modo noche** y **Armado** (desarmado: el equipo mide y registra, pero no activa alarmas).
 - **Calibrar reposo:** pide dejar el sensor quieto 2 s.
 - **Confirmar alarma:** solo se habilita si hay una alarma pendiente.
@@ -131,7 +135,7 @@ Qué mide el equipo, qué no mide y las advertencias de seguridad.
 ## 9. Pruebas controladas
 Haga las pruebas de vibración de forma controlada (sacudiendo una mesa o golpeando el piso), sin poner en riesgo a
 personas ni equipos. Para ensayar sin el circuito, el repositorio incluye un **simulador del equipo**
-(`python -m servidor.simulador.dispositivo`): en su ventana, `g` golpe aislado, `1`/`2`/`3` vibración leve/moderada/fuerte,
+(`python -m servidor.simulador.dispositivo`): en su ventana, `g` golpe aislado, `1`/`2`/`3` vibración leve/media/fuerte,
 `b` botón físico, `w` cortar y restablecer el Wi‑Fi.
 
 ## 10. Limitaciones

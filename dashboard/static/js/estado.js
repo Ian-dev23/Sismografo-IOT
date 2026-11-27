@@ -9,7 +9,8 @@
   const fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const hhmm = (iso) => (iso ? iso.slice(11, 16) : '—');
   const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-  const NIVELES = ['reposo', 'leve', 'moderado', 'fuerte', 'sin-conexion'];
+  const NIVELES = ['reposo', 'leve', 'moderado', 'fuerte', 'en-linea', 'sin-conexion'];
+  const nt = (n) => (n === 'MODERADO' ? 'MEDIO' : n);     // nombre que se muestra del nivel
 
   // Solo se escribe si cambió: así los lectores de pantalla no repiten el aviso cada segundo.
   function texto(el, valor) { if (el.textContent !== valor) el.textContent = valor; }
@@ -30,7 +31,7 @@
   function pintarEquipo(d) {
     const chip = $('chip-equipo'), e = d.equipo;
     const enLinea = e.estado === 'EN_LINEA';
-    clase(chip, 'nivel-', enLinea ? 'reposo' : 'sin-conexion');
+    clase(chip, 'nivel-', enLinea ? 'en-linea' : 'sin-conexion');
     $('chip-icono-linea').hidden = !enLinea;
     $('chip-icono-corte').hidden = enLinea;
     texto($('chip-equipo-texto'), enLinea ? 'EN LÍNEA'
@@ -68,14 +69,14 @@
 
     let titulo, detalle = mmss(a.segundos) + ' · Pico ' + fmt.format(a.pico_max_g) + ' g · Modo ' + modo;
     if (a.estado === 'pendiente') {
-      titulo = (a.escalada ? 'SIN ATENDER · ALARMA ' : 'ALARMA ') + a.nivel;
+      titulo = (a.escalada ? 'SIN ATENDER · ALARMA ' : 'ALARMA ') + nt(a.nivel);
       if (!a.en_curso) detalle += ' · el temblor terminó: la alarma sigue hasta que se confirme';
       if (a.pendientes > 1) detalle += ' · ' + a.pendientes + ' alarmas sin confirmar';
     } else if (a.estado === 'confirmada') {
-      titulo = 'CONFIRMADA · ' + a.nivel;
+      titulo = 'CONFIRMADA · ' + nt(a.nivel);
       detalle = 'Evento en curso · ' + detalle;
     } else {
-      titulo = 'Evento ' + a.nivel + ' registrado en silencio';
+      titulo = 'Evento ' + nt(a.nivel) + ' registrado en silencio';
     }
     texto($('banner-titulo'), titulo);
     texto($('banner-detalle'), detalle);

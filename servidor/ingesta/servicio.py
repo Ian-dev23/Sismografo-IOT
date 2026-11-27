@@ -89,15 +89,17 @@ class Ingesta:
 
     def _aplicar_estado(self, con, e, retenido):
         previo = self._ultimo_estado.get(self.disp)
+        reinicio = bool(previo and e["uptime_s"] is not None and previo[2] is not None and e["uptime_s"] < previo[2])
         if retenido:
             # El broker entrega el último estado al conectarse; no trae hora, así que solo vale
             # si cambia lo que la base ya sabe (por ejemplo, la última voluntad "sin conexión").
             if repositorio.ultimo_online(con, self.disp) == e["online"]:
                 return False
-        elif previo and previo[0] == e["online"] and time.monotonic() - previo[1] < ESTADO_MIN_ENTRE_FILAS_S:
-            return False
+        elif (previo and previo[0] == e["online"] and time.monotonic() - previo[1] < ESTADO_MIN_ENTRE_FILAS_S
+              and not reinicio):
+            return False                 # un reinicio (el tiempo encendido bajó) se guarda siempre
         repositorio.guardar_estado(con, self.disp, e)
-        self._ultimo_estado[self.disp] = (e["online"], time.monotonic())
+        self._ultimo_estado[self.disp] = (e["online"], time.monotonic(), e["uptime_s"])
         return True
 
     # ------------------------------------------------------------------ comandos salientes

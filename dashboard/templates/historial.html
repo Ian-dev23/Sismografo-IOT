@@ -10,7 +10,7 @@
     <div><label for="f-hasta">Hasta</label><input id="f-hasta" name="hasta" type="date" value="{{ f.hasta }}"></div>
     <div><label for="f-nivel">Nivel</label>
       <select id="f-nivel" name="nivel"><option value="">Todos</option>
-        {% for n in niveles %}<option value="{{ n }}" {{ 'selected' if f.nivel == n }}>{{ n }}</option>{% endfor %}</select></div>
+        {% for n in niveles %}<option value="{{ n }}" {{ 'selected' if f.nivel == n }}>{{ n|nivel_txt }}</option>{% endfor %}</select></div>
     <div class="alinea-abajo"><label class="interruptor"><input type="checkbox" name="replicas" value="1" {{ 'checked' if f.replicas }}> Incluir réplicas</label></div>
     <div class="alinea-abajo"><button class="btn btn-primario" type="submit">{{ icono('funnel') }}Aplicar</button></div>
   </form>

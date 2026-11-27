@@ -6,7 +6,7 @@
 <h1>{{ icono('cpu-chip') }}Estado del dispositivo</h1>
 <section class="tarjeta">
   <h2>
-    {% if e.codigo == 'EN_LINEA' %}<span class="etiqueta nivel-reposo">{{ icono('signal') }}EN LÍNEA</span>
+    {% if e.codigo == 'EN_LINEA' %}<span class="etiqueta nivel-en-linea">{{ icono('signal') }}EN LÍNEA</span>
     {% elif e.codigo == 'SIN_CONEXION' %}<span class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN CONEXIÓN desde {{ e.desde|hora }}</span>
     {% else %}<span class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN DATOS</span>{% endif %}
     <small>{{ DISPOSITIVO }}</small>

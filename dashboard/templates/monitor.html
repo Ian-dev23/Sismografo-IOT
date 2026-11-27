@@ -4,13 +4,7 @@
 {% block contenido %}
 {# P1 Monitor en vivo: intensidad actual, máximo del último evento, sismograma, alarma y últimos eventos. #}
 <div id="vista-monitor">
-  <div class="titulo-fila">
-    <h1>{{ icono('chart-bar') }}Monitor en vivo</h1>
-    <button type="button" class="btn btn-secundario" id="btn-pantalla-completa">
-      <span id="pc-icono-entrar">{{ icono('arrows-pointing-out') }}</span><span id="pc-icono-salir" hidden>{{ icono('arrows-pointing-in') }}</span>
-      <span id="pc-texto">Pantalla completa</span>
-    </button>
-  </div>
+  <h1>{{ icono('chart-bar') }}Monitor en vivo</h1>
 
   <div class="rejilla">
     <section class="tarjeta" aria-labelledby="t-actual">

@@ -240,3 +240,35 @@ def test_control_avisa_si_el_equipo_no_esta_registrado_en_vez_de_fallar(cliente,
     finally:
         for fila in config_guardada:
             bd.execute("INSERT INTO sismo.configuracion VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", fila)
+
+
+# ------------------------------------------------------------------ alarmas de una ejecución anterior
+def estado_con_arranque(bd, uptime_s):
+    bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online, uptime_s, parametros) VALUES (%s, now(), true, %s, '{}')", (DISP, uptime_s))
+    bd.execute("INSERT INTO sismo.lecturas (dispositivo_id, ts, pico_g, rms_g, estado, modo) VALUES (%s, now(), 0.01, 0.005, 'REPOSO', 'normal')", (DISP,))
+
+
+def test_una_alarma_pendiente_de_antes_del_reinicio_del_equipo_no_se_muestra(cliente, bd):
+    """El equipo se reinició (Wokwi: Stop y Play): olvidó su alarma, así que el panel no debe seguir mostrándola."""
+    como_admin(cliente)
+    evento(bd, 1, fin=True, sesion=111, inicio="now() - interval '10 minutes'")          # alarma fuerte sin confirmar de la ejecución anterior
+    estado_con_arranque(bd, uptime_s=30)                                                  # el equipo arrancó hace 30 s
+    assert cliente.get("/api/estado").get_json()["alarma"] is None
+
+
+def test_una_alarma_posterior_al_arranque_sigue_pendiente(cliente, bd):
+    como_admin(cliente)
+    estado_con_arranque(bd, uptime_s=900)                                                 # arrancó hace 15 min
+    evento(bd, 1, fin=True, sesion=222, inicio="now() - interval '5 minutes'")           # ocurrió en esta ejecución
+    a = cliente.get("/api/estado").get_json()["alarma"]
+    assert a is not None and a["estado"] == "pendiente"
+
+
+def test_reconexion_wifi_sin_reinicio_conserva_la_alarma(cliente, bd):
+    """Sin reiniciar, el tiempo encendido sigue creciendo: la alarma enclavada del equipo sigue pendiente."""
+    como_admin(cliente)
+    bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online, uptime_s, parametros) VALUES (%s, now() - interval '20 minutes', true, 100, '{}')", (DISP,))
+    evento(bd, 1, fin=True, sesion=333, inicio="now() - interval '15 minutes'")
+    bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online) VALUES (%s, now() - interval '10 minutes', false)", (DISP,))
+    estado_con_arranque(bd, uptime_s=1500)                                                # volvió: uptime coherente con el mismo arranque
+    assert cliente.get("/api/estado").get_json()["alarma"]["estado"] == "pendiente"

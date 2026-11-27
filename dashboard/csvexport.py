@@ -46,5 +46,5 @@ def respuesta(nombre_archivo, columnas, filas):
 
 
 def fila_evento(disp, e):
-    return (e["id"], disp, e["inicio"], e["fin"], e["duracion_s"], e["nivel"], e["pico_max_g"], e["rms_max_g"], e["modo"],
+    return (e["id"], disp, e["inicio"], e["fin"], e["duracion_s"], "MEDIO" if e["nivel"] == "MODERADO" else e["nivel"], e["pico_max_g"], e["rms_max_g"], e["modo"],
             e["sonora"], e["escalado"], e["descartado"], e["confirmado_por"], e["confirmado_en"], e["respuesta_s"])

@@ -47,7 +47,7 @@
       const v = (id) => parseFloat(String($(id).value).replace(',', '.'));
       const leve = v('c-leve'), moderado = v('c-mod'), fuerte = v('c-fue'), dur = v('c-dur');
       if ([leve, moderado, fuerte, dur].some((x) => Number.isNaN(x))) return error('Complete los cuatro valores con números.');
-      if (!(leve > 0 && leve < moderado && moderado < fuerte)) return error('Debe cumplirse leve < moderado < fuerte.');
+      if (!(leve > 0 && leve < moderado && moderado < fuerte)) return error('Debe cumplirse leve < medio < fuerte.');
       if (fuerte > 2) return error('El umbral fuerte no puede pasar de 2 g.');
       if (!(dur >= 0.5 && dur <= 30)) return error('La duración mínima debe estar entre 0,5 y 30 segundos.');
       error('');

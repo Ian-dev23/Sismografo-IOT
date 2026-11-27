@@ -10,11 +10,13 @@
   --primario-oscuro: #1A3FAE;
   --rms: #0F766E;
 
-  /* Niveles: banner (fondo y texto), etiqueta (fondo y texto) y línea de gráfica */
-  --reposo-banner: #15803D;   --reposo-banner-txt: #FFFFFF;  --reposo-fondo: #DDF3E3;  --reposo-txt: #14612B;  --reposo-linea: #15803D;
-  --leve-banner: #FACC15;     --leve-banner-txt: #1A1200;    --leve-fondo: #FFF1B8;    --leve-txt: #6B5200;    --leve-linea: #A16207;
-  --moderado-banner: #F59E0B; --moderado-banner-txt: #1A1200; --moderado-fondo: #FFDDB3; --moderado-txt: #8A3F00; --moderado-linea: #C2410C;
+  /* Niveles: banner (fondo y texto), etiqueta (fondo y texto) y línea de gráfica.
+     LEVE = verde, MEDIO (interno: moderado) = amarillo, FUERTE = rojo. REPOSO = azul. EN LÍNEA = verde (solo conexión). */
+  --reposo-banner: #1D4ED8;   --reposo-banner-txt: #FFFFFF;  --reposo-fondo: #DBEAFE;  --reposo-txt: #1E3A8A;  --reposo-linea: #1D4ED8;
+  --leve-banner: #15803D;     --leve-banner-txt: #FFFFFF;    --leve-fondo: #DDF3E3;    --leve-txt: #14612B;    --leve-linea: #15803D;
+  --moderado-banner: #FACC15; --moderado-banner-txt: #1A1200; --moderado-fondo: #FFF1B8; --moderado-txt: #6B5200; --moderado-linea: #A16207;
   --fuerte-banner: #B91C1C;   --fuerte-banner-txt: #FFFFFF;  --fuerte-fondo: #FFD6D6;  --fuerte-txt: #9B1C1C;  --fuerte-linea: #B91C1C;
+  --en-linea-fondo: #DDF3E3;  --en-linea-txt: #14612B;
   --sin-conexion-banner: #3F4752; --sin-conexion-banner-txt: #FFFFFF; --sin-conexion-fondo: #E3E6EB; --sin-conexion-txt: #3F4752;
 
   --tipografia: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -64,6 +66,7 @@ small { color: var(--texto-2); }
 
 /* ---------- Niveles ---------- */
 .nivel-reposo { background: var(--reposo-fondo); color: var(--reposo-txt); }
+.nivel-en-linea { background: var(--en-linea-fondo); color: var(--en-linea-txt); }
 .nivel-leve { background: var(--leve-fondo); color: var(--leve-txt); }
 .nivel-moderado { background: var(--moderado-fondo); color: var(--moderado-txt); }
 .nivel-fuerte { background: var(--fuerte-fondo); color: var(--fuerte-txt); }
@@ -80,6 +83,8 @@ small { color: var(--texto-2); }
 .banner-texto strong { font-size: 1.55rem; line-height: 1.2; }
 .banner-acciones { margin-left: auto; display: flex; align-items: center; gap: .6rem; }
 .banner-feedback { font-weight: 600; min-width: 11rem; }
+.banner-sonido { font-weight: 600; }
+.banner-sonido[hidden] { display: none; }
 .banner.banner-leve { background: var(--leve-banner); color: var(--leve-banner-txt); }
 .banner.banner-moderado { background: var(--moderado-banner); color: var(--moderado-banner-txt); }
 .banner.banner-fuerte { background: var(--fuerte-banner); color: var(--fuerte-banner-txt); }
@@ -116,7 +121,6 @@ input[type=text], input[type=password], input[type=number], input[type=date], se
 .btn-claro { background: rgba(255,255,255,.92); color: #14181F; border-color: rgba(0,0,0,.35); }
 .btn-claro:hover:not(:disabled) { background: #fff; }
 .btn-ancho { width: 100%; margin-top: 1rem; }
-#btn-sonido.pide-sonido { border-color: var(--fuerte-linea); box-shadow: 0 0 0 3px var(--fuerte-fondo); }
 
 /* ---------- Pantalla de ingreso ---------- */
 .pagina-login .contenido { display: flex; justify-content: center; padding-top: 6vh; }
@@ -186,8 +190,5 @@ dialog { border: 1px solid var(--borde); border-radius: var(--radio); padding: 1
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .dlg-botones { display: flex; justify-content: flex-end; gap: .6rem; }
 canvas.mini { width: 130px; height: 38px; display: block; }
-.pantalla-completa .menu, .pantalla-completa .pie { display: none; }
-.pantalla-completa canvas { height: 46vh; }
-.pantalla-completa .grande { font-size: 5rem; }
 
 @media (prefers-reduced-motion: reduce) { .banner.sin-atender { animation: none; } }

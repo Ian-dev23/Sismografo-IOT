@@ -18,7 +18,7 @@
     <li>Un acelerómetro MPU-6050 mide la vibración en un solo punto, donde está colocado el equipo.</li>
     <li>El ESP32 calcula, cada medio segundo y sobre una ventana de 1 s, el valor <strong>pico</strong> y el
         <strong>RMS</strong> de la aceleración, en unidades <strong>g</strong>.</li>
-    <li>Clasifica cada evento como <strong>leve</strong>, <strong>moderado</strong> o <strong>fuerte</strong> según umbrales
+    <li>Clasifica cada evento como <strong>leve</strong>, <strong>medio</strong> o <strong>fuerte</strong> según umbrales
         que el administrador puede cambiar (valores iniciales: 0,05 g, 0,15 g y 0,30 g).</li>
     <li>Solo cuenta como evento una vibración sostenida (duración mínima inicial: 2 s). Los pasos, los portazos y
         los golpes aislados se registran como “descartados” y no activan alarma.</li>
@@ -41,7 +41,7 @@
   <ul>
     <li><strong>Confirmar:</strong> desde el botón físico del equipo o desde este panel (solo el administrador). Queda registrado quién la confirmó y en cuánto tiempo.</li>
     <li><strong>Sin atender:</strong> si nadie confirma una alarma sonora en 20 s, el aviso escala y el panel lo marca.</li>
-    <li><strong>Modo noche:</strong> solo los eventos fuertes suenan; los leves y moderados se registran en silencio.</li>
+    <li><strong>Modo noche:</strong> solo los eventos fuertes suenan; los leves y medios se registran en silencio.</li>
     <li><strong>Pruebas:</strong> hágalas siempre de forma controlada (sacudiendo una mesa o golpeando el piso), sin poner en riesgo a personas ni equipos.</li>
   </ul>
 </section>

@@ -1,32 +1,24 @@
 /* Sonido de alarma en el navegador (Web Audio: no usa archivos de audio).
    La alarma suena mientras haya una alarma sonora SIN CONFIRMAR y se apaga sola al confirmarla
-   (botón físico del equipo o botón "Confirmar alarma" de este panel). No hay botón de silencio.
-   Los navegadores bloquean el audio hasta que la persona interactúa con la página, por eso hay un
-   botón "Activar sonido": hay que pulsarlo una vez. Si ya se activó en esta sesión, basta cualquier
-   clic en la página para reanudarlo al cambiar de pantalla. */
+   (botón físico del equipo o botón "Confirmar alarma" del banner). No hay botones de sonido.
+   Los navegadores bloquean el audio hasta que la persona interactúa con la página: por eso el audio
+   se activa solo con el PRIMER clic o tecla en cada pantalla. Si suena una alarma antes de ese primer
+   clic, el banner avisa "Haga clic en cualquier parte de la página para activar el sonido". */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const CLAVE = 'sismo_sonido';
   let ctx = null;
   let activo = false;
   let alarmaId = null;
   let t0 = 0;
   let periodoPrevio = -1;
   let alarma = null;
+  const EVENTOS = ['pointerdown', 'keydown', 'touchstart'];
 
-  function recordado() { try { return sessionStorage.getItem(CLAVE) === '1'; } catch (e) { return false; } }
-  function recordar() { try { sessionStorage.setItem(CLAVE, '1'); } catch (e) { /* sin almacenamiento: se ignora */ } }
-
-  function pintarBoton() {
-    const btn = $('btn-sonido');
-    if (!btn) return;
-    $('snd-icono-on').hidden = !activo;
-    $('snd-icono-off').hidden = activo;
-    $('btn-sonido-texto').textContent = activo ? 'Sonido activado' : 'Activar sonido';
-    btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
-    const necesita = !activo && alarma && alarma.estado === 'pendiente' && alarma.sonora;
-    btn.classList.toggle('pide-sonido', !!necesita);
+  function pintarAviso() {
+    const aviso = $('banner-sonido');
+    if (!aviso) return;
+    aviso.hidden = !(!activo && alarma && alarma.estado === 'pendiente' && alarma.sonora);
   }
 
   function tono(frecuencia, ms) {
@@ -44,16 +36,19 @@
     o.stop(ahora + dur + 0.02);
   }
 
-  async function activar(conPrueba) {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    await ctx.resume();
-    activo = ctx.state === 'running';
-    if (activo) { recordar(); if (conPrueba) tono(880, 150); }   // pitido de prueba: confirma que se oye
-    pintarBoton();
+  async function activar() {
+    if (activo) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      await ctx.resume();
+      activo = ctx.state === 'running';
+    } catch (e) { activo = false; }
+    if (activo) EVENTOS.forEach((ev) => document.removeEventListener(ev, activar));
+    pintarAviso();
   }
 
   /* Patrones parecidos a los del buzzer del equipo: leve = pitido corto espaciado,
-     moderado = pitidos más seguidos, fuerte = tono continuo alternado; sin atender = más rápido. */
+     medio = pitidos más seguidos, fuerte = tono continuo alternado; sin atender = más rápido. */
   function patron(a) {
     if (a.escalada) return { periodo: 300, dur: 150, frec: [988, 740] };
     if (a.nivel === 'LEVE') return { periodo: 3000, dur: 150, frec: [880] };
@@ -75,18 +70,12 @@
     alarma = e.detail.alarma;
     const id = alarma && alarma.estado === 'pendiente' ? alarma.id : null;
     if (id !== alarmaId) { alarmaId = id; t0 = Date.now(); periodoPrevio = -1; }
-    pintarBoton();
+    pintarAviso();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
-    const btn = $('btn-sonido');
-    if (btn) btn.addEventListener('click', () => { if (!activo) activar(true); });
-    if (recordado()) {   // ya se activó en esta sesión: se reanuda con el primer clic o tecla
-      const reanudar = () => { activar(false); document.removeEventListener('pointerdown', reanudar); document.removeEventListener('keydown', reanudar); };
-      document.addEventListener('pointerdown', reanudar);
-      document.addEventListener('keydown', reanudar);
-    }
-    pintarBoton();
+    EVENTOS.forEach((ev) => document.addEventListener(ev, activar, { passive: true }));
+    activar();                       // funciona sin clic si el navegador permite el audio automático
     setInterval(ciclo, 100);
   });
 })();

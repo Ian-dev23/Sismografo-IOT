@@ -65,7 +65,7 @@ def poner_equipo_en_linea(bd):
     bd.execute("INSERT INTO sismo.lecturas (dispositivo_id, ts, pico_g, rms_g, estado, modo) "
                "VALUES (%s, now(), 0.01, 0.005, 'REPOSO', 'normal')", (DISP,))
     bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online, uptime_s, mem_libre, rssi_dbm, parametros) "
-               "VALUES (%s, now(), true, 100, 90000, -61, '{\"modo\": \"normal\", \"armado\": true}')", (DISP,))
+               "VALUES (%s, now(), true, 7200, 90000, -61, '{\"modo\": \"normal\", \"armado\": true}')", (DISP,))
 
 
 # ------------------------------------------------------------------ acceso

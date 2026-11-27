@@ -208,3 +208,10 @@ def test_un_ack_rechazado_o_de_otro_comando_no_confirma_nada(servicio, bd):
     pub(servicio, "cmd/ack", {"cmd": "confirmar", "ok": False, "id": c1})
     pub(servicio, "cmd/ack", {"cmd": "calibrar", "ok": True, "id": c2})
     assert bd.execute("SELECT confirmado_por FROM sismo.eventos").fetchone() == (None,)
+
+
+def test_un_reinicio_del_equipo_se_guarda_sin_esperar_el_minuto_de_espaciado(servicio, bd):
+    assert pub(servicio, "estado", {"online": True, "uptime_s": 500})
+    assert not pub(servicio, "estado", {"online": True, "uptime_s": 510})         # mismo arranque: se espacia
+    assert pub(servicio, "estado", {"online": True, "uptime_s": 5})               # el tiempo encendido bajó: reinicio
+    assert una_fila(bd, "SELECT count(*), min(uptime_s) FROM sismo.estado_dispositivo") == (2, 5)

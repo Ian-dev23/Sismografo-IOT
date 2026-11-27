@@ -32,6 +32,7 @@ def crear_app(ajustes=None):
     app.jinja_env.filters["hora"] = lambda d: tiempo.a_panama(d).strftime("%H:%M:%S") if d else "—"
     app.jinja_env.filters["fecha_hora"] = lambda d: tiempo.a_panama(d).strftime("%d/%m/%Y %H:%M:%S") if d else "—"
     app.jinja_env.globals["DISPOSITIVO"] = config.DISPOSITIVO_ID
+    app.jinja_env.filters["nivel_txt"] = lambda n: "MEDIO" if n == "MODERADO" else n      # nombre que se muestra
     app.jinja_env.filters["g"] = lambda v: ("%.3f" % v).replace(".", ",") if isinstance(v, (int, float)) else "—"
     app.jinja_env.filters["seg"] = lambda v: ("%.1f" % v).replace(".", ",") + " s" if isinstance(v, (int, float)) else "—"
     app.jinja_env.filters["quien"] = lambda p: ("—" if not p else "botón físico" if p == "boton" else "panel web" if p == "web"

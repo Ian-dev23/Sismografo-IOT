@@ -44,7 +44,7 @@
     [['LEVE', d.umbrales.leve], ['MODERADO', d.umbrales.moderado], ['FUERTE', d.umbrales.fuerte]].forEach(([n, v]) => {
       g.strokeStyle = css('--' + clave[n] + '-linea'); g.fillStyle = g.strokeStyle; g.lineWidth = 1.5; g.setLineDash([6, 5]);
       g.beginPath(); g.moveTo(m.l, y(v)); g.lineTo(W - m.r, y(v)); g.stroke(); g.setLineDash([]);
-      g.textAlign = 'left'; g.fillText(n.toLowerCase(), m.l + 4, y(v) - 8);
+      g.textAlign = 'left'; g.fillText(n === 'MODERADO' ? 'medio' : n.toLowerCase(), m.l + 4, y(v) - 8);
     });
 
     // series: se corta la línea cuando faltan datos

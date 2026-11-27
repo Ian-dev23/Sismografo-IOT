@@ -32,6 +32,8 @@ try:
 except Exception as e:
     print("[inicio] OLED no disponible:", e)
 
+print("[inicio] equipo:", cfg.DISPOSITIVO, "| red:", "activada" if cfg.USAR_RED else "DESACTIVADA (USAR_RED=False)",
+      "| broker:", cfg.MQTT_BROKER, cfg.MQTT_PUERTO, "TLS" if cfg.MQTT_TLS else "sin TLS", "| escenario:", cfg.ESCENARIO)
 ind = Indicadores(cfg, oled)
 mpu = None
 while mpu is None:
@@ -238,6 +240,7 @@ while True:
 
         if time.ticks_diff(time.ticks_ms(), t_estado) >= 10000:
             t_estado = time.ticks_ms()
+            print("[red]", red.diagnostico())
             red.publicar("estado", {"dispositivo": cfg.DISPOSITIVO, "online": True,
                                     "uptime_s": ahora_ms() // 1000, "mem_libre": gc.mem_free(),
                                     "rssi_dbm": red.rssi(), "errores_sensor": errores_sensor,

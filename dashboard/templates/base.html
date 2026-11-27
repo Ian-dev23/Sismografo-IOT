@@ -46,11 +46,6 @@
       <button type="button" class="btn btn-secundario campana" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
         {{ icono('bell-alert') }}<span class="contador" id="contador" hidden>0</span>
       </button>
-      <button type="button" id="btn-sonido" class="btn btn-secundario" aria-live="polite">
-        <span id="snd-icono-off">{{ icono('speaker-x-mark') }}</span>
-        <span id="snd-icono-on" hidden>{{ icono('speaker-wave') }}</span>
-        <span id="btn-sonido-texto">Activar sonido</span>
-      </button>
       <span class="usuario">{{ icono('user-circle') }}<span>{{ session.usuario }}</span></span>
       <form method="post" action="{{ url_for('auth.salir') }}">
         <input type="hidden" name="csrf" value="{{ token_csrf() }}">
@@ -69,6 +64,7 @@
     <div class="banner-texto">
       <strong id="banner-titulo" role="alert"></strong>
       <span id="banner-detalle"></span>
+      <span id="banner-sonido" class="banner-sonido" hidden>Haga clic en cualquier parte de la página para activar el sonido de la alarma.</span>
     </div>
     <div class="banner-acciones">
       <button type="button" id="btn-confirmar" class="btn btn-claro">{{ icono('check') }}Confirmar alarma</button>

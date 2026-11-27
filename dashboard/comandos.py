@@ -37,10 +37,10 @@ def validar(cmd, datos):
 
     if cmd == "config":
         leve = _num(datos, "leve", 0.005, 2, "el umbral leve")
-        moderado = _num(datos, "moderado", 0.005, 2, "el umbral moderado")
+        moderado = _num(datos, "moderado", 0.005, 2, "el umbral medio")
         fuerte = _num(datos, "fuerte", 0.005, 2, "el umbral fuerte")
         if not leve < moderado < fuerte:
-            raise ComandoInvalido("Debe cumplirse leve < moderado < fuerte.")
+            raise ComandoInvalido("Debe cumplirse leve < medio < fuerte.")
         dur = _num(datos, "duracion_min_s", 0.5, 30, "la duración mínima")
         payload = {"leve": leve, "moderado": moderado, "fuerte": fuerte, "duracion_min_s": dur}
         cambios = {"umbral_leve": leve, "umbral_moderado": moderado, "umbral_fuerte": fuerte,

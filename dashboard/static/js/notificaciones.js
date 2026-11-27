@@ -8,6 +8,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const CLAVE = 'sismo_ultimo_aviso';
+  const nt = (n) => (n === 'MODERADO' ? 'MEDIO' : n);     // nombre que se muestra del nivel
   const fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const hora = (iso) => (iso ? iso.slice(11, 19) : '');
   const ICONO = { FUERTE: 'bell-alert', MODERADO: 'exclamation-triangle', LEVE: 'information-circle', INFO: 'check-circle' };
@@ -25,21 +26,21 @@
       case 'descartado':
         return { nivel: it.nivel, titulo: 'Réplica detectada', detalle: 'Golpe corto o pequeño que no llegó a temblor · pico ' + g + ' · ' + hora(it.ts), fija: false, windows: true };
       case 'inicio':
-        return { nivel: it.nivel, titulo: 'Temblor detectado · ' + it.nivel,
+        return { nivel: it.nivel, titulo: 'Temblor detectado · ' + nt(it.nivel),
           detalle: 'Pico ' + g + ' · ' + hora(it.ts) + (it.sonora ? '' : ' · registrado en silencio (modo noche)'),
           fija: it.nivel === 'FUERTE' && it.sonora, windows: true };
       case 'cambio_nivel':
-        return { nivel: it.nivel, titulo: 'El temblor sube a ' + it.nivel, detalle: 'Pico ' + g + ' · ' + hora(it.ts),
+        return { nivel: it.nivel, titulo: 'El temblor sube a ' + nt(it.nivel), detalle: 'Pico ' + g + ' · ' + hora(it.ts),
           fija: it.nivel === 'FUERTE' && it.sonora, windows: true };
       case 'escalamiento':
-        return { nivel: 'FUERTE', titulo: 'SIN ATENDER · ALARMA ' + it.nivel, detalle: 'Nadie confirmó la alarma a tiempo · ' + hora(it.ts), fija: true, windows: true };
+        return { nivel: 'FUERTE', titulo: 'SIN ATENDER · ALARMA ' + nt(it.nivel), detalle: 'Nadie confirmó la alarma a tiempo · ' + hora(it.ts), fija: true, windows: true };
       case 'confirmacion':
         return { nivel: 'INFO', titulo: 'Alarma confirmada',
           detalle: 'Por ' + (it.origen === 'boton' ? 'el botón físico' : 'el panel web') + (it.respuesta_s !== null ? ' · en ' + String(it.respuesta_s).replace('.', ',') + ' s' : '') + ' · ' + hora(it.ts),
           fija: false, windows: false, quitaFijas: true };
       case 'fin':
         return { nivel: 'INFO', titulo: 'Temblor terminado',
-          detalle: it.nivel + ' · ' + dur + ' · máx. ' + g + (it.sonora && !it.confirmada ? ' · la alarma sigue activa hasta confirmarla' : ''),
+          detalle: nt(it.nivel) + ' · ' + dur + ' · máx. ' + g + (it.sonora && !it.confirmada ? ' · la alarma sigue activa hasta confirmarla' : ''),
           fija: false, windows: false };
       default:
         return null;

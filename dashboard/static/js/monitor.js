@@ -1,4 +1,4 @@
-/* Pantalla Monitor (P1): intensidad actual, sismograma, últimos eventos y pantalla completa.
+/* Pantalla Monitor (P1): intensidad actual, sismograma y últimos eventos.
    El texto que viene del servidor se inserta siempre con textContent. */
 (function () {
   'use strict';
@@ -7,6 +7,7 @@
   const hora = (iso) => (iso ? iso.slice(11, 19) : '—');
   const seg = (s) => (s === null || s === undefined ? '—' : String(Number(s).toFixed(1)).replace('.', ',') + ' s');
   const quien = (p) => (window.Sismo ? window.Sismo.quien(p) : p) || '—';
+  const nt = (n) => (n === 'MODERADO' ? 'MEDIO' : n);     // nombre que se muestra del nivel
   const CLAVE = { LEVE: 'leve', MODERADO: 'moderado', FUERTE: 'fuerte' };
   const ICONO = { REPOSO: 'check-circle', LEVE: 'information-circle', MODERADO: 'exclamation-triangle', FUERTE: 'bell-alert' };
   let ventana = 300;
@@ -25,7 +26,7 @@
     [['leve', u.leve], ['moderado', u.moderado], ['fuerte', u.fuerte]].forEach(([n, v]) => {
       const m = document.createElement('div'); m.className = 'marca';
       m.style.left = Math.min(100, v / 0.5 * 100) + '%';
-      const s = document.createElement('span'); s.textContent = n.slice(0, 3) + ' ' + String(v).replace('.', ',');
+      const s = document.createElement('span'); s.textContent = ({ leve: 'lev', moderado: 'med', fuerte: 'fue' })[n] + ' ' + String(v).replace('.', ',');
       m.append(s); pista.append(m);
     });
   }
@@ -46,7 +47,7 @@
     $('val-actual').textContent = fmt.format(pico) + ' g';
     eti.className = 'etiqueta nivel-' + (CLAVE[nivel] || 'reposo');
     eti.textContent = '';
-    eti.append(icono(ICONO[nivel]), document.createTextNode(nivel));
+    eti.append(icono(ICONO[nivel]), document.createTextNode(nt(nivel)));
     $('relleno').style.width = Math.min(100, pico / 0.5 * 100) + '%';
     $('relleno').style.background = 'var(--' + (CLAVE[nivel] || 'reposo') + '-linea)';
   }
@@ -56,8 +57,8 @@
     $('est-modo').textContent = 'Modo ' + (d.modo === 'noche' ? 'NOCHE' : 'NORMAL') + ' · ' + (d.armado ? 'ARMADO' : 'DESARMADO');
     if (!a) { $('est-alarma').textContent = 'Sin alarma activa.'; return; }
     $('est-alarma').textContent = a.estado === 'pendiente'
-      ? (a.escalada ? 'SIN ATENDER · ' : 'Pendiente de confirmar · ') + a.nivel + (a.pendientes > 1 ? ' (' + a.pendientes + ' alarmas)' : '')
-      : a.estado === 'confirmada' ? 'Confirmada · evento en curso' : 'Evento ' + a.nivel + ' registrado en silencio';
+      ? (a.escalada ? 'SIN ATENDER · ' : 'Pendiente de confirmar · ') + nt(a.nivel) + (a.pendientes > 1 ? ' (' + a.pendientes + ' alarmas)' : '')
+      : a.estado === 'confirmada' ? 'Confirmada · evento en curso' : 'Evento ' + nt(a.nivel) + ' registrado en silencio';
   }
 
   document.addEventListener('sismo:estado', (e) => { intensidad(e.detail); alarma(e.detail); });
@@ -103,7 +104,7 @@
           } else if (i === 1) {
             const s = document.createElement('span');
             s.className = 'etiqueta nivel-' + (e.replica ? 'sin-conexion' : CLAVE[e.nivel]);
-            s.append(icono(e.replica ? 'information-circle' : ICONO[e.nivel]), document.createTextNode(e.replica ? 'Réplica' : e.nivel));
+            s.append(icono(e.replica ? 'information-circle' : ICONO[e.nivel]), document.createTextNode(e.replica ? 'Réplica' : nt(e.nivel)));
             td.append(s);
           } else { td.textContent = c; }
           tr.append(td);
@@ -114,26 +115,12 @@
       });
       if (window.MiniGraficas) window.MiniGraficas.cargar();
       const u = d.ultimo;
-      $('ult-max').textContent = u ? u.nivel + ' · ' + fmt.format(u.pico_max_g) + ' g · ' + (u.en_curso ? 'en curso' : seg(u.duracion_s)) + ' · ' + hora(u.inicio)
+      $('ult-max').textContent = u ? nt(u.nivel) + ' · ' + fmt.format(u.pico_max_g) + ' g · ' + (u.en_curso ? 'en curso' : seg(u.duracion_s)) + ' · ' + hora(u.inicio)
         + (u.confirmado_por ? ' · confirmada por ' + quien(u.confirmado_por) + (u.respuesta_s !== null ? ' en ' + seg(u.respuesta_s) : '') : '') : 'Aún no hay eventos.';
     } catch (e) { /* se reintenta */ }
   }
 
-  // ---------------------------------------------------------------- pantalla completa (para proyectar)
-  function pantallaCompleta() {
-    const activo = !!document.fullscreenElement;
-    if (activo) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
-  }
-  document.addEventListener('fullscreenchange', () => {
-    const activo = !!document.fullscreenElement;
-    document.body.classList.toggle('pantalla-completa', activo);
-    $('pc-icono-entrar').hidden = activo; $('pc-icono-salir').hidden = !activo;
-    $('pc-texto').textContent = activo ? 'Salir de pantalla completa' : 'Pantalla completa';
-    setTimeout(() => { if (ultimo) window.Sismograma.dibujar($('grafica'), ultimo); }, 150);
-  });
-
   document.addEventListener('DOMContentLoaded', () => {
-    $('btn-pantalla-completa').addEventListener('click', pantallaCompleta);
     actualizarGrafica(); actualizarEventos();
     setInterval(actualizarGrafica, 2000);
     setInterval(actualizarEventos, 3000);

@@ -3,6 +3,6 @@
   {%- if replica -%}
     <span class="etiqueta nivel-sin-conexion">{{ icono('information-circle') }}Réplica</span>
   {%- else -%}
-    <span class="etiqueta nivel-{{ nivel|lower }}">{{ icono(ICONO_NIVEL[nivel]) }}{{ nivel }}</span>
+    <span class="etiqueta nivel-{{ nivel|lower }}">{{ icono(ICONO_NIVEL[nivel]) }}{{ nivel|nivel_txt }}</span>
   {%- endif -%}
 {%- endmacro %}

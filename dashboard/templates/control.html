@@ -19,13 +19,13 @@
   <form id="form-config" novalidate>
     <div class="fila-form">
       <div><label for="c-leve">Umbral leve (g)</label><input id="c-leve" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.leve }}"></div>
-      <div><label for="c-mod">Umbral moderado (g)</label><input id="c-mod" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.moderado }}"></div>
+      <div><label for="c-mod">Umbral medio (g)</label><input id="c-mod" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.moderado }}"></div>
       <div><label for="c-fue">Umbral fuerte (g)</label><input id="c-fue" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.fuerte }}"></div>
       <div><label for="c-dur">Duración mínima (s)</label><input id="c-dur" type="number" step="0.5" min="0.5" max="30" value="{{ cfg.duracion_min_s|int if cfg.duracion_min_s == cfg.duracion_min_s|int else cfg.duracion_min_s }}"></div>
     </div>
     <p class="error" id="c-error" hidden>{{ icono('exclamation-circle') }}<span></span></p>
     <p><button class="btn btn-primario controles" id="c-guardar" type="submit">Guardar y enviar</button> <strong id="c-fb" aria-live="polite"></strong></p>
-    <p class="sub">Un evento es leve, moderado o fuerte según su pico. Debe cumplirse leve &lt; moderado &lt; fuerte.
+    <p class="sub">Un evento es leve, medio o fuerte según su pico. Debe cumplirse leve &lt; medio &lt; fuerte.
       {% if vigentes.leve is defined %}Vigentes según el equipo: {{ vigentes.leve|g }} / {{ vigentes.moderado|g }} / {{ vigentes.fuerte|g }} g.{% endif %}</p>
   </form>
 </section>

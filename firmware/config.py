@@ -68,11 +68,11 @@ ARCHIVO_PENDIENTES = "pendientes.jsonl"
 MAX_PENDIENTES = 200
 
 # ---------- Escenario de prueba (solo simulación) ----------
-# "manual"     : sin señal inyectada; se usan los deslizadores del MPU-6050
+# "manual"     : sin señal inyectada; en Wokwi se mueven los controles del MPU-6050; en el montaje real, la vibración real
 # "reposo"     : solo ruido pequeño
 # "golpes"     : golpes y pasos aislados (no deben generar alarma)
 # "sostenida"  : vibración sostenida que sube de leve a moderado y fuerte
 # "noche"      : igual que "sostenida" pero con el modo noche activado
 # "sin_atender": vibración fuerte larga sin confirmar (escalamiento)
 # "secuencia"  : reposo -> golpes -> sostenida (para la presentación)
-ESCENARIO = "secuencia"
+ESCENARIO = "manual"        # por defecto NO se genera ningún temblor automático

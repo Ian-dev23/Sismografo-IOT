@@ -3,6 +3,8 @@
 Lo usan la barra superior, el banner de alarma y las pantallas de monitor y estado.
 Todos los usuarios ven el mismo estado (una sola fuente de verdad: la base).
 """
+from datetime import timedelta
+
 from servidor.comun import tiempo
 
 SEGUNDOS_EN_LINEA = 15      # si la última lectura llegó hace más, el equipo no está respondiendo
@@ -37,19 +39,27 @@ def estado_equipo(con, disp, ahora=None):
     # Los datos del equipo (RSSI, memoria...) vienen del último estado "en línea".
     datos = {"uptime_s": None, "mem_libre": None, "rssi_dbm": None, "errores_sensor": None,
              "pendientes": None, "parametros": None}
+    ts_estado = None
     if est and est[2]:
+        ts_estado = est[0]
         datos.update(uptime_s=est[3], mem_libre=est[4], rssi_dbm=est[5], errores_sensor=est[6],
                      pendientes=est[7], parametros=est[8])
     else:
         previo = con.execute(
-            "SELECT uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros FROM estado_dispositivo "
+            "SELECT uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros, ts FROM estado_dispositivo "
             "WHERE dispositivo_id = %s AND online ORDER BY ts DESC, id DESC LIMIT 1", (disp,)).fetchone()
         if previo:
-            datos.update(zip(("uptime_s", "mem_libre", "rssi_dbm", "errores_sensor", "pendientes", "parametros"), previo))
+            ts_estado = previo[6]
+            datos.update(zip(("uptime_s", "mem_libre", "rssi_dbm", "errores_sensor", "pendientes", "parametros"), previo[:6]))
+
+    # Momento en que arrancó el equipo: hora del estado menos su tiempo encendido. Si el equipo se reinicia
+    # (por ejemplo Stop y Play en Wokwi) olvida sus alarmas, así que las anteriores a este arranque ya no cuentan.
+    arranque = ts_estado - timedelta(seconds=datos["uptime_s"]) if ts_estado and datos["uptime_s"] is not None else None
 
     return {
         "codigo": codigo,
         "desde": desde,
+        "arranque": arranque,
         "actualizado_hace_s": _segundos(lec[1], ahora) if lec else None,
         "lectura": None if lec is None else {"ts": lec[0], "pico_g": lec[2], "rms_g": lec[3],
                                              "estado": lec[4], "modo": lec[5]},
@@ -60,7 +70,7 @@ def estado_equipo(con, disp, ahora=None):
 NIVELES = ("LEVE", "MODERADO", "FUERTE")
 
 
-def alarma_vigente(con, disp):
+def alarma_vigente(con, disp, arranque=None):
     """La alarma que el banner debe mostrar, o None.
 
     Una alarma sonora queda PENDIENTE hasta que se confirma (botón físico o dashboard), aunque el
@@ -68,7 +78,10 @@ def alarma_vigente(con, disp):
     equipo se reinicia, olvida la alarma y la base no puede seguir mostrándola.
     Orden de prioridad: 1) alarmas sonoras sin confirmar, 2) evento en curso ya confirmado,
     3) evento en curso registrado en silencio (modo noche).
+    Si se conoce el momento de arranque del equipo ('arranque'), los eventos anteriores se ignoran: el equipo
+    se reinició y ya no tiene esa alarma encendida.
     """
+    desde = arranque - timedelta(seconds=15) if arranque else None      # margen por diferencias de reloj
     claves = ("id", "nivel", "inicio", "escalado", "pico_max_g", "modo", "en_curso", "confirmado_por", "confirmado_en", "sonora")
     cols = ("e.id, e.nivel, e.inicio, e.escalado, e.pico_max_g, e.modo, (e.fin IS NULL), "
             "e.confirmado_por, e.confirmado_en, e.sonora")
@@ -76,7 +89,8 @@ def alarma_vigente(con, disp):
 
     pend = con.execute(
         f"SELECT {cols} FROM eventos e WHERE e.dispositivo_id = %s AND NOT e.descartado AND e.sonora "
-        f"AND e.confirmado_por IS NULL AND e.sesion = {ultima_sesion} ORDER BY e.inicio", (disp, disp)).fetchall()
+        f"AND e.confirmado_por IS NULL AND e.sesion = {ultima_sesion} AND (%s::timestamptz IS NULL OR e.inicio >= %s) "
+        f"ORDER BY e.inicio", (disp, disp, desde, desde)).fetchall()
     if pend:
         filas = [dict(zip(claves, f)) for f in pend]
         return {
@@ -89,7 +103,8 @@ def alarma_vigente(con, disp):
         }
     abierto = con.execute(
         f"SELECT {cols} FROM eventos e WHERE e.dispositivo_id = %s AND NOT e.descartado AND e.fin IS NULL "
-        f"AND e.sesion = {ultima_sesion} ORDER BY e.inicio DESC LIMIT 1", (disp, disp)).fetchone()
+        f"AND e.sesion = {ultima_sesion} AND (%s::timestamptz IS NULL OR e.inicio >= %s) "
+        f"ORDER BY e.inicio DESC LIMIT 1", (disp, disp, desde, desde)).fetchone()
     if abierto is None:
         return None
     f = dict(zip(claves, abierto))
@@ -108,7 +123,7 @@ def modo_y_armado(con, disp, equipo):
 def resumen(con, disp):
     """Todo lo que necesita la barra superior en una sola consulta lógica."""
     equipo = estado_equipo(con, disp)
-    alarma = alarma_vigente(con, disp) if equipo["codigo"] == "EN_LINEA" else None
+    alarma = alarma_vigente(con, disp, equipo["arranque"]) if equipo["codigo"] == "EN_LINEA" else None
     modo, armado, fuente = modo_y_armado(con, disp, equipo)
     return equipo, alarma, modo, armado, fuente
 

@@ -4,11 +4,14 @@
 import json
 import time
 
+# Se importan por separado: si falta umqtt, el Wi-Fi debe seguir funcionando para poder instalarlo con mip.
 try:
     import network
-    from umqtt.simple import MQTTClient
-except ImportError:                    # firmware sin umqtt: se trabaja sin red
+except ImportError:                    # firmware sin Wi-Fi: se trabaja sin red
     network = None
+try:
+    from umqtt.simple import MQTTClient
+except ImportError:                    # sin umqtt: se intenta instalar con mip cuando haya Wi-Fi
     MQTTClient = None
 
 
@@ -21,6 +24,8 @@ class Red:
         self.t_reintento = 0
         self.mqtt_ok = False
         self._reenviados = 0          # mensajes guardados sin conexión que se enviaron al reconectar
+        self._intento_mip = False
+        self._ultimo_diag = -100000
         base = cfg.TOPICO_BASE
         self.top = {
             "lecturas": base + "/lecturas",
@@ -33,6 +38,36 @@ class Red:
             self.wifi = network.WLAN(network.STA_IF)
             self.wifi.active(True)
             self.wifi.connect(cfg.WIFI_SSID, cfg.WIFI_CLAVE)
+
+    def _asegurar_umqtt(self):
+        """Si la imagen de MicroPython no trae umqtt.simple, intenta instalarlo con mip (necesita internet)."""
+        global MQTTClient
+        if MQTTClient is not None:
+            return True
+        if self._intento_mip:
+            return False
+        self._intento_mip = True
+        try:
+            import mip
+            print("[red] falta umqtt.simple: instalando con mip...")
+            mip.install("umqtt.simple")
+            from umqtt.simple import MQTTClient as _cliente
+            MQTTClient = _cliente
+            print("[red] umqtt.simple instalado")
+            return True
+        except Exception as e:
+            print("[red] umqtt.simple no disponible y no se pudo instalar:", e)
+            return False
+
+    def diagnostico(self):
+        """Resumen del estado de la red para la consola (se imprime cada 10 s desde main.py)."""
+        if not self.cfg.USAR_RED:
+            return "USAR_RED = False en config.py: la red está desactivada (ponga True)"
+        if self.wifi is None:
+            return "sin módulo network: no hay Wi-Fi en este firmware"
+        return "wifi=%s mqtt=%s broker=%s:%s tls=%s equipo=%s" % (
+            "OK" if self.wifi_ok() else "SIN CONEXION", "OK" if self.mqtt_ok else "SIN CONEXION",
+            self.cfg.MQTT_BROKER, self.cfg.MQTT_PUERTO, self.cfg.MQTT_TLS, self.cfg.DISPOSITIVO)
 
     def pendientes_enviados(self):
         """Cuántos mensajes pendientes se enviaron al reconectar (se informa una sola vez en el estado)."""
@@ -56,8 +91,11 @@ class Red:
 
     def mantener(self):
         """Reconexión automática a Wi-Fi y broker (llamar en el ciclo)."""
-        if self.wifi is None or MQTTClient is None:
+        if self.wifi is None:
             return
+        if MQTTClient is None:
+            if not self.wifi_ok() or not self._asegurar_umqtt():
+                return
         ahora = time.ticks_ms()
         if self.mqtt_ok or time.ticks_diff(ahora, self.t_reintento) < 0:
             if self.mqtt_ok:
