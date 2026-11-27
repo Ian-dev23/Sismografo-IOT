@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import etiqueta %}
+{% block titulo %}Ranking{% endblock %}
+{% block contenido %}
+{# P4 Ranking: solo eventos de este equipo, ordenados por intensidad pico (g). #}
+<h1>{{ icono('trophy') }}Ranking de eventos</h1>
+<p class="sub"><strong>Intensidad medida por este equipo en g; no es magnitud sísmica.</strong></p>
+<div class="ventanas" role="group" aria-label="Periodo">
+  {% for clave, texto in (('hoy', 'Hoy'), ('7d', '7 días'), ('todo', 'Todo')) %}
+    <a class="btn btn-secundario {{ 'sel' if periodo == clave }}" href="{{ url_for('vistas.ranking', periodo=clave) }}">{{ texto }}</a>
+  {% endfor %}
+</div>
+
+<section class="tarjeta">
+  <h2>Los 10 eventos de mayor intensidad pico</h2>
+  <table>
+    <thead><tr><th>#</th><th>Fecha y hora</th><th>Nivel</th><th>Pico</th><th>Duración</th><th>Comparación</th></tr></thead>
+    <tbody>
+    {% for e in r.top %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><a href="{{ url_for('vistas.detalle_evento', evento_id=e.id) }}">{{ e.inicio|fecha_hora }}</a></td>
+        <td>{{ etiqueta(e.nivel) }}</td>
+        <td>{{ e.pico|g }} g</td>
+        <td>{{ e.duracion|seg }}</td>
+        <td><progress max="{{ maximo }}" value="{{ e.pico }}" aria-label="Pico {{ e.pico|g }} g"></progress></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6">No hay eventos en este periodo.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="tarjeta">
+  <h2>Eventos por nivel</h2>
+  <table>
+    {% for n in ('LEVE', 'MODERADO', 'FUERTE') %}
+      <tr><td>{{ etiqueta(n) }}</td><td>{{ r.por_nivel[n] }}</td>
+          <td><progress max="{{ total if total else 1 }}" value="{{ r.por_nivel[n] }}" aria-label="{{ n }}: {{ r.por_nivel[n] }}"></progress></td></tr>
+    {% endfor %}
+  </table>
+  <p class="sub">Réplicas (golpes cortos o pequeños que no llegaron a temblor): <strong>{{ r.replicas }}</strong>. Muestran que el filtro contra falsas alarmas funciona.</p>
+</section>
+{% endblock %}

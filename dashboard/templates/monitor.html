@@ -1,22 +1,58 @@
 {% extends "base.html" %}
+{% from "_macros.html" import etiqueta %}
 {% block titulo %}Monitor en vivo{% endblock %}
 {% block contenido %}
-{# P1 Monitor en vivo: aquí solo está el resumen; la gráfica y la barra de intensidad se agregan en la parte 2. #}
-<h1>Monitor en vivo</h1>
-<section class="tarjeta">
-  <h2>Resumen del equipo</h2>
-  <p>
-    <span class="etiqueta nivel-{{ 'reposo' if equipo.codigo == 'EN_LINEA' else 'sin-conexion' }}">
-      {{ icono('signal' if equipo.codigo == 'EN_LINEA' else 'signal-slash') }}
-      {{ {'EN_LINEA': 'EN LÍNEA', 'SIN_CONEXION': 'SIN CONEXIÓN', 'SIN_DATOS': 'SIN DATOS'}[equipo.codigo] }}
-    </span>
-    Modo {{ modo|upper }} · {{ 'ARMADO' if armado else 'DESARMADO' }}
-  </p>
-  {% if equipo.lectura %}
-    <p>Última lectura: pico <strong>{{ '%.3f'|format(equipo.lectura.pico_g)|replace('.', ',') }} g</strong>,
-       RMS {{ '%.3f'|format(equipo.lectura.rms_g)|replace('.', ',') }} g ({{ equipo.lectura.estado }}).</p>
-  {% else %}
-    <p>Aún no han llegado lecturas del equipo.</p>
-  {% endif %}
-</section>
+{# P1 Monitor en vivo: intensidad actual, máximo del último evento, sismograma, alarma y últimos eventos. #}
+<div id="vista-monitor">
+  <div class="titulo-fila">
+    <h1>{{ icono('chart-bar') }}Monitor en vivo</h1>
+    <button type="button" class="btn btn-secundario" id="btn-pantalla-completa">
+      <span id="pc-icono-entrar">{{ icono('arrows-pointing-out') }}</span><span id="pc-icono-salir" hidden>{{ icono('arrows-pointing-in') }}</span>
+      <span id="pc-texto">Pantalla completa</span>
+    </button>
+  </div>
+
+  <div class="rejilla">
+    <section class="tarjeta" aria-labelledby="t-actual">
+      <h2 id="t-actual">Intensidad actual</h2>
+      <div class="grande" id="val-actual">— g</div>
+      <span id="eti-actual" class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN DATOS</span>
+      <div class="pista" id="pista" role="img" aria-label="Intensidad actual con las marcas de los umbrales">
+        <div class="relleno" id="relleno"></div>
+      </div>
+      <h2>Máximo del último evento</h2>
+      <p class="sub" id="ult-max">Aún no hay eventos.</p>
+      <h2>Estado de la alarma</h2>
+      <p class="sub" id="est-alarma">Sin alarma activa.</p>
+      <p class="sub" id="est-modo"></p>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="t-sismo">
+      <h2 id="t-sismo">Sismograma (pico y RMS)</h2>
+      <canvas id="grafica" aria-label="Gráfica de la intensidad pico y RMS en g"></canvas>
+      <div class="ventanas" id="ventanas" role="group" aria-label="Ventana de tiempo">
+        <button class="btn btn-secundario" data-s="60" type="button">1 min</button>
+        <button class="btn btn-secundario sel" data-s="300" type="button">5 min</button>
+        <button class="btn btn-secundario" data-s="1800" type="button">30 min</button>
+      </div>
+      <p class="sub leyenda">
+        <span class="muestra m-pico"></span> Pico
+        <span class="muestra m-rms"></span> RMS
+        · Franjas de color: evento · × réplica (golpe corto o pequeño) · Líneas punteadas: umbrales
+      </p>
+    </section>
+  </div>
+
+  <section class="tarjeta" aria-labelledby="t-ultimos">
+    <h2 id="t-ultimos">Últimos eventos <a class="btn btn-secundario ml-auto" href="{{ url_for('vistas.historial') }}">Ver historial {{ icono('arrow-right') }}</a></h2>
+    <table>
+      <thead><tr><th>Hora</th><th>Tipo</th><th>Pico</th><th>Duración</th><th>Confirmación</th></tr></thead>
+      <tbody id="ult-tabla"><tr><td colspan="5">Cargando…</td></tr></tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/grafica.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/monitor.js') }}" defer></script>
 {% endblock %}

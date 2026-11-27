@@ -1,0 +1,188 @@
+"""Pruebas de las pantallas: historial, detalle, ranking, control, equipo, exportación a CSV y API del monitor."""
+import csv
+import io
+import os
+
+import pytest
+
+from dashboard.tests.test_dashboard import (DISP, app, bd, como_admin, cliente,  # noqa: F401  (fixtures)
+                                              evento, poner_equipo_en_linea)
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("SISMO_PROBAR_BD") != "1",
+    reason="defina SISMO_PROBAR_BD=1 para correr estas pruebas (borran datos de la base)")
+
+
+def replica(bd, t_ms, pico=0.2):
+    bd.execute("INSERT INTO sismo.eventos (dispositivo_id, t_ms_ref, descartado, inicio, fin, duracion_s, nivel, pico_max_g, rms_max_g, modo, sonora) "
+               "VALUES (%s, %s, true, now(), now(), 0.5, 'MODERADO', %s, 0.1, 'normal', false)", (DISP, t_ms, pico))
+
+
+def filas_csv(respuesta):
+    texto = respuesta.get_data(as_text=True)
+    assert texto.startswith("﻿")                                  # BOM para Excel
+    return list(csv.reader(io.StringIO(texto[1:])))
+
+
+def test_todas_las_pantallas_cargan(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, fin=True)
+    eid = bd.execute("SELECT id FROM sismo.eventos").fetchone()[0]
+    for ruta in ("/", "/historial", "/ranking", "/control", "/equipo", "/acerca", f"/evento/{eid}"):
+        r = cliente.get(ruta)
+        assert r.status_code == 200, ruta
+        assert "Monitor" in r.get_data(as_text=True)                   # la barra de navegación está en todas
+    assert cliente.get("/evento/99999").status_code == 404
+
+
+def test_las_pantallas_exigen_sesion(cliente):
+    for ruta in ("/historial", "/ranking", "/control", "/equipo", "/exportar/eventos.csv", "/exportar/lecturas.csv", "/api/lecturas", "/api/eventos_recientes"):
+        assert cliente.get(ruta).status_code in (302, 401), ruta
+
+
+# ------------------------------------------------------------------ historial
+def test_historial_filtra_por_nivel_y_oculta_replicas_por_defecto(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, nivel="LEVE", fin=True)
+    evento(bd, 2, nivel="FUERTE", fin=True)
+    replica(bd, 100)
+    html = cliente.get("/historial").get_data(as_text=True)
+    assert "2 registros" in html and "Réplica" not in html.split("<tbody>")[1]
+    assert "1 registro" in cliente.get("/historial?nivel=FUERTE").get_data(as_text=True)
+    assert "3 registros" in cliente.get("/historial?replicas=1").get_data(as_text=True)
+
+
+def test_historial_pagina_de_a_20(cliente, bd):
+    como_admin(cliente)
+    for n in range(1, 26):
+        evento(bd, n, fin=True)
+    html = cliente.get("/historial").get_data(as_text=True)
+    assert "Página 1 de 2" in html and "25 registros" in html and "Siguiente" in html
+    assert "Página 2 de 2" in cliente.get("/historial?pagina=2").get_data(as_text=True)
+    assert "Página 2 de 2" in cliente.get("/historial?pagina=99").get_data(as_text=True)      # se ajusta a la última
+
+
+def test_historial_con_fechas_invalidas_usa_los_valores_por_defecto(cliente, bd):
+    como_admin(cliente)
+    assert cliente.get("/historial?desde=no-es-fecha&hasta=tampoco&nivel=XX&pagina=abc").status_code == 200
+
+
+# ------------------------------------------------------------------ CSV
+def test_csv_de_eventos_tiene_columnas_fijas_y_fechas_iso_de_panama(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, fin=True, confirmado=True)
+    replica(bd, 100)
+    r = cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31")
+    assert r.mimetype == "text/csv" and "attachment" in r.headers["Content-Disposition"]
+    assert "eventos_2020-01-01_2999-12-31.csv" in r.headers["Content-Disposition"]
+    filas = filas_csv(r)
+    assert filas[0] == ["id", "dispositivo", "inicio", "fin", "duracion_s", "nivel", "pico_max_g", "rms_max_g", "modo",
+                        "sonora", "escalado", "replica", "confirmado_por", "confirmado_en", "respuesta_s"]
+    assert len(filas) == 2                                            # sin réplicas por defecto
+    assert filas[1][1] == DISP and filas[1][2].endswith("-05:00") and filas[1][9] == "true" and filas[1][12] == "boton"
+    assert len(filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31&replicas=1"))) == 3
+
+
+def test_csv_neutraliza_formulas(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, fin=True, confirmado=True)
+    bd.execute("UPDATE sismo.eventos SET confirmado_por = '=HYPERLINK(\"http://x\")'")
+    celda = filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31"))[1][12]
+    assert celda.startswith("'=")
+
+
+def test_csv_de_lecturas_y_limite_de_rango(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    filas = filas_csv(cliente.get("/exportar/lecturas.csv?desde=2020-01-01&hasta=2999-12-31".replace("2020-01-01", "2999-12-01")))
+    assert filas[0] == ["ts", "dispositivo", "pico_g", "rms_g", "estado", "modo"]
+    r = cliente.get("/exportar/lecturas.csv?desde=2026-01-01&hasta=2026-12-31")
+    assert r.status_code == 400 and "demasiado largo" in r.get_data(as_text=True)
+
+
+def test_csv_de_un_evento(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1, fin=True)
+    eid = bd.execute("SELECT id FROM sismo.eventos").fetchone()[0]
+    filas = filas_csv(cliente.get(f"/exportar/evento/{eid}.csv"))
+    assert filas[0][0] == "ts" and len(filas) >= 2
+    assert cliente.get("/exportar/evento/99999.csv").status_code == 404
+
+
+# ------------------------------------------------------------------ ranking
+def test_ranking_ordena_por_pico_y_cuenta_replicas(cliente, bd):
+    como_admin(cliente)
+    for n, nivel, pico in ((1, "LEVE", 0.08), (2, "FUERTE", 0.47), (3, "MODERADO", 0.21)):
+        evento(bd, n, nivel=nivel, fin=True)
+        bd.execute("UPDATE sismo.eventos SET pico_max_g = %s WHERE evento_num = %s", (pico, n))
+    replica(bd, 100)
+    replica(bd, 200)
+    html = cliente.get("/ranking?periodo=todo").get_data(as_text=True)
+    assert html.index("0,470") < html.index("0,210") < html.index("0,080")
+    assert "no es magnitud sísmica" in html
+    assert "Réplicas (golpes cortos o pequeños que no llegaron a temblor): <strong>2</strong>" in html
+    assert cliente.get("/ranking?periodo=invalido").status_code == 200
+
+
+# ------------------------------------------------------------------ API del monitor
+def test_api_lecturas_devuelve_puntos_franjas_y_umbrales(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    evento(bd, 1)
+    replica(bd, 100)
+    d = cliente.get("/api/lecturas?ventana=60").get_json()
+    assert len(d["puntos"]) == 1 and d["hasta"] > d["desde"] and d["hasta"] - d["desde"] == 60000
+    assert {e["replica"] for e in d["eventos"]} == {False, True}
+    assert set(d["umbrales"]) == {"leve", "moderado", "fuerte"}
+    assert cliente.get("/api/lecturas?ventana=999").get_json()["hasta"] - cliente.get("/api/lecturas?ventana=999").get_json()["desde"] >= 299000
+
+
+def test_api_eventos_recientes_marca_las_replicas(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, fin=True)
+    replica(bd, 100)
+    d = cliente.get("/api/eventos_recientes").get_json()
+    assert len(d["eventos"]) == 2 and any(e["replica"] for e in d["eventos"])
+    assert d["ultimo"]["replica"] is False
+
+
+# ------------------------------------------------------------------ control y equipo
+def test_control_muestra_los_valores_y_el_aviso_sin_conexion(cliente, bd):
+    como_admin(cliente)
+    html = cliente.get("/control").get_data(as_text=True)
+    assert 'value="0.05"' in html and 'value="0.3"' in html and "Equipo sin conexión" in html
+    assert 'id="c-offline" >' in html or 'id="c-offline" hidden' not in html                  # visible
+    poner_equipo_en_linea(bd)
+    assert 'id="c-offline" hidden' in cliente.get("/control").get_data(as_text=True)
+
+
+def test_control_lista_los_ultimos_comandos(cliente, bd):
+    t = como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    cliente.post("/api/comando", json={"cmd": "calibrar"}, headers={"X-CSRF-Token": t})
+    html = cliente.get("/control").get_data(as_text=True)
+    assert "calibrar" in html and "admin-t" in html
+    d = cliente.get("/api/comandos").get_json()["comandos"]
+    assert d[0]["cmd"] == "calibrar" and d[0]["estado"] == "enviado"
+
+
+def test_equipo_muestra_datos_e_historial_de_conexion(cliente, bd):
+    como_admin(cliente)
+    poner_equipo_en_linea(bd)
+    bd.execute("INSERT INTO sismo.estado_dispositivo (dispositivo_id, ts, online) VALUES (%s, now() - interval '1 hour', false)", (DISP,))
+    html = cliente.get("/equipo").get_data(as_text=True)
+    assert "EN LÍNEA" in html and "-61 dBm" in html and "desconectado" in html and "reconectado" in html
+
+
+def test_detalle_de_evento_muestra_la_linea_de_tiempo(cliente, bd):
+    como_admin(cliente)
+    evento(bd, 1, fin=True, confirmado=True)
+    eid = bd.execute("SELECT id FROM sismo.eventos").fetchone()[0]
+    for tipo, t_ms, extra in (("inicio", 1, '{"nivel": "FUERTE"}'), ("confirmacion", 2, '{"origen": "boton", "respuesta_s": 14.4}'), ("fin", 3, '{"duracion_s": 12.0, "pico_max_g": 0.47}')):
+        bd.execute("INSERT INTO sismo.mensajes_evento (evento_id, dispositivo_id, t_ms, tipo, ts, json) VALUES (%s, %s, %s, %s, now() + %s * interval '1 second', %s)",
+                   (eid, DISP, t_ms, tipo, t_ms, extra))
+    html = cliente.get(f"/evento/{eid}").get_data(as_text=True)
+    assert html.index("Inicio") < html.index("Confirmación") < html.rindex("Fin")
+    assert "botón físico" in html and "14,4 s" in html and "no se puede modificar ni borrar" in html

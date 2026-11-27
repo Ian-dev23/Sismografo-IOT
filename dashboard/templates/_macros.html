@@ -1,0 +1,8 @@
+{# Etiqueta de nivel: color + ícono (Heroicons) + texto. Una réplica es un evento descartado (golpe corto o pequeño). #}
+{% macro etiqueta(nivel, replica=false) -%}
+  {%- if replica -%}
+    <span class="etiqueta nivel-sin-conexion">{{ icono('information-circle') }}Réplica</span>
+  {%- else -%}
+    <span class="etiqueta nivel-{{ nivel|lower }}">{{ icono(ICONO_NIVEL[nivel]) }}{{ nivel }}</span>
+  {%- endif -%}
+{%- endmacro %}

@@ -6,6 +6,7 @@
   <meta name="csrf" content="{{ token_csrf() }}">
   <title>{% block titulo %}Inicio{% endblock %} · Sismógrafo con alerta</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
+  {% block meta %}{% endblock %}
 </head>
 <body class="{% block clase_cuerpo %}{% endblock %}">
 {% if session.get('usuario_id') %}
@@ -31,10 +32,14 @@
   <nav class="menu" aria-label="Secciones">
     {% set secciones = [
       ('vistas.monitor', 'chart-bar', 'Monitor'),
+      ('vistas.historial', 'clock', 'Historial'),
+      ('vistas.ranking', 'trophy', 'Ranking'),
+      ('vistas.control', 'adjustments-horizontal', 'Control'),
+      ('vistas.equipo', 'cpu-chip', 'Equipo'),
       ('vistas.acerca', 'question-mark-circle', 'Acerca de'),
     ] %}
     {% for endpoint, ic, texto in secciones %}
-      <a href="{{ url_for(endpoint) }}" class="{{ 'activo' if request.endpoint == endpoint }}"
+      <a href="{{ url_for(endpoint) }}" class="{{ 'activo' if request.endpoint == endpoint or (endpoint == 'vistas.historial' and request.endpoint == 'vistas.detalle_evento') }}"
          {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icono(ic) }}{{ texto }}</a>
     {% endfor %}
     <div class="menu-derecha">
@@ -88,6 +93,7 @@
     <span data-ic="information-circle">{{ icono('information-circle') }}</span>
     <span data-ic="check-circle">{{ icono('check-circle') }}</span>
     <span data-ic="x-mark">{{ icono('x-mark') }}</span>
+    <span data-ic="signal-slash">{{ icono('signal-slash') }}</span>
   </div>
 {% endif %}
 

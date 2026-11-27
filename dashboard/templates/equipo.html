@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Equipo{% endblock %}
+{% block meta %}<meta http-equiv="refresh" content="5">{% endblock %}
+{% block contenido %}
+{# P6 Estado del dispositivo (se actualiza cada 5 s). #}
+<h1>{{ icono('cpu-chip') }}Estado del dispositivo</h1>
+<section class="tarjeta">
+  <h2>
+    {% if e.codigo == 'EN_LINEA' %}<span class="etiqueta nivel-reposo">{{ icono('signal') }}EN LÍNEA</span>
+    {% elif e.codigo == 'SIN_CONEXION' %}<span class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN CONEXIÓN desde {{ e.desde|hora }}</span>
+    {% else %}<span class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN DATOS</span>{% endif %}
+    <small>{{ DISPOSITIVO }}</small>
+  </h2>
+  <table class="tabla-datos">
+    <tr><th>Última conexión</th><td>{{ ultima|fecha_hora }}</td></tr>
+    <tr><th>Tiempo encendido</th><td>{% if e.uptime_s is not none %}{{ e.uptime_s // 3600 }} h {{ (e.uptime_s % 3600) // 60 }} min {{ e.uptime_s % 60 }} s{% else %}—{% endif %}</td></tr>
+    <tr><th>Memoria libre</th><td>{% if e.mem_libre is not none %}{{ (e.mem_libre / 1024)|round(1)|string|replace('.', ',') }} KB{% else %}—{% endif %}</td></tr>
+    <tr><th>Wi‑Fi (RSSI)</th><td>{{ (e.rssi_dbm|string + ' dBm') if e.rssi_dbm is not none else '—' }}</td></tr>
+    <tr><th>Errores del sensor</th><td>{{ e.errores_sensor if e.errores_sensor is not none else '—' }}</td></tr>
+    <tr><th>Mensajes pendientes recibidos</th><td>{{ e.pendientes if e.pendientes is not none else '—' }}</td></tr>
+    <tr><th>Parámetros vigentes (según el equipo)</th><td>
+      {% if e.parametros %}umbrales {{ e.parametros.leve|g }} / {{ e.parametros.moderado|g }} / {{ e.parametros.fuerte|g }} g · duración mínima {{ e.parametros.duracion_min_s|default('—') }} s ·
+        modo {{ e.parametros.modo|default('—') }} · {{ 'armado' if e.parametros.armado else 'desarmado' }}{% else %}—{% endif %}</td></tr>
+  </table>
+</section>
+<section class="tarjeta">
+  <h2>Historial de conexión</h2>
+  <ul class="datos">
+  {% for c in historial %}
+    <li><span class="hora">{{ c.ts|fecha_hora }}</span> · {% if c.online %}reconectado{% if c.pendientes %} ({{ c.pendientes }} mensajes pendientes enviados){% endif %}{% else %}desconectado{% endif %}</li>
+  {% else %}<li>Sin cambios de conexión registrados.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

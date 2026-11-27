@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titulo %}Control{% endblock %}
+{% block contenido %}
+{# P5 Control remoto: cada comando muestra "Enviado…" hasta que el equipo responde y luego "Aplicado ✔ hh:mm". #}
+<h1>{{ icono('adjustments-horizontal') }}Control del dispositivo</h1>
+<p class="error" id="c-offline" {{ 'hidden' if equipo.codigo == 'EN_LINEA' }}>{{ icono('signal-slash') }}Equipo sin conexión; el comando no se puede enviar.</p>
+
+<section class="tarjeta">
+  <h2>Umbrales y duración mínima</h2>
+  <form id="form-config" novalidate>
+    <div class="fila-form">
+      <div><label for="c-leve">Umbral leve (g)</label><input id="c-leve" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.leve }}"></div>
+      <div><label for="c-mod">Umbral moderado (g)</label><input id="c-mod" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.moderado }}"></div>
+      <div><label for="c-fue">Umbral fuerte (g)</label><input id="c-fue" type="number" step="0.01" min="0.005" max="2" value="{{ cfg.fuerte }}"></div>
+      <div><label for="c-dur">Duración mínima (s)</label><input id="c-dur" type="number" step="0.5" min="0.5" max="30" value="{{ cfg.duracion_min_s|int if cfg.duracion_min_s == cfg.duracion_min_s|int else cfg.duracion_min_s }}"></div>
+    </div>
+    <p class="error" id="c-error" hidden>{{ icono('exclamation-circle') }}<span></span></p>
+    <p><button class="btn btn-primario controles" id="c-guardar" type="submit">Guardar y enviar</button> <strong id="c-fb" aria-live="polite"></strong></p>
+    <p class="sub">Un evento es leve, moderado o fuerte según su pico. Debe cumplirse leve &lt; moderado &lt; fuerte.
+      {% if vigentes.leve is defined %}Vigentes según el equipo: {{ vigentes.leve|g }} / {{ vigentes.moderado|g }} / {{ vigentes.fuerte|g }} g.{% endif %}</p>
+  </form>
+</section>
+
+<section class="tarjeta">
+  <h2>Modo y armado</h2>
+  <label class="interruptor"><input class="controles" type="checkbox" id="c-noche" {{ 'checked' if cfg.modo == 'noche' }}> Modo noche (solo los eventos fuertes suenan; los demás se registran en silencio)</label>
+  <label class="interruptor"><input class="controles" type="checkbox" id="c-armado" {{ 'checked' if cfg.armado }}> Armado (desarmado: mide y registra, pero no activa alarmas)</label>
+  <p><strong id="c-fb2" aria-live="polite"></strong></p>
+</section>
+
+<section class="tarjeta">
+  <h2>Acciones</h2>
+  <p>
+    <button class="btn btn-secundario controles" id="c-calibrar" type="button">{{ icono('arrow-path') }}Calibrar reposo</button>
+    <button class="btn btn-secundario controles" id="c-confirmar" type="button">{{ icono('check') }}Confirmar alarma</button>
+    <strong id="c-fb3" aria-live="polite"></strong>
+  </p>
+  <p class="sub">La alarma solo se apaga confirmándola: desde aquí o con el botón físico del equipo.</p>
+</section>
+
+<section class="tarjeta">
+  <h2>Últimos comandos</h2>
+  <table>
+    <thead><tr><th>Hora</th><th>Comando</th><th>Usuario</th><th>Estado</th></tr></thead>
+    <tbody id="lista-comandos">
+    {% for c in comandos %}
+      <tr><td>{{ c.ts_envio|hora }}</td><td>{{ c.cmd }}</td><td>{{ c.usuario }}</td>
+          <td>{{ {'aplicado': 'Aplicado ✔', 'enviado': 'Enviado…', 'rechazado': 'Rechazado', 'sin_respuesta': 'Sin respuesta'}[c.estado] }}</td></tr>
+    {% else %}<tr><td colspan="4">Aún no se han enviado comandos.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<dialog id="dlg-calibrar" aria-labelledby="dlg-titulo">
+  <h2 id="dlg-titulo">Calibrar reposo</h2>
+  <p>Deje el sensor quieto durante 2 segundos mientras se calibra.</p>
+  <p class="dlg-botones">
+    <button class="btn btn-secundario" id="dlg-cancelar" type="button">Cancelar</button>
+    <button class="btn btn-primario" id="dlg-aceptar" type="button">Calibrar</button>
+  </p>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/control.js') }}" defer></script>{% endblock %}

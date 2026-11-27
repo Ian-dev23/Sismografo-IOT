@@ -6,7 +6,7 @@ import psycopg
 from flask import Blueprint, jsonify, request, session
 from psycopg import sql
 
-from dashboard import comandos, db, estado
+from dashboard import comandos, consultas, db, estado
 from dashboard.auth import login_requerido
 from servidor.comun import config, tiempo
 
@@ -52,6 +52,74 @@ def novedades():
     if desde is None and not items:
         ultimo = 0
     return jsonify(items=items, ultimo=ultimo, historial=historial)
+
+
+def _ms(dt):
+    return int(dt.timestamp() * 1000)
+
+
+def _serie(con, t0, t1):
+    filas = con.execute("SELECT ts, pico_g, rms_g FROM lecturas WHERE dispositivo_id = %s AND ts >= %s AND ts <= %s ORDER BY ts",
+                        (config.DISPOSITIVO_ID, t0, t1)).fetchall()
+    return [[_ms(t), p, r] for t, p, r in filas]
+
+
+def _franjas(con, t0, t1):
+    filas = con.execute("SELECT inicio, fin, nivel, descartado FROM eventos WHERE dispositivo_id = %s AND inicio <= %s "
+                        "AND (fin IS NULL OR fin >= %s) ORDER BY inicio", (config.DISPOSITIVO_ID, t1, t0)).fetchall()
+    return [{"inicio": _ms(i), "fin": _ms(f) if f else None, "nivel": n, "replica": d} for i, f, n, d in filas]
+
+
+@bp.get("/lecturas")
+@login_requerido
+def lecturas_grafica():
+    """Datos del sismograma de la pantalla Monitor: ventana de 1, 5 o 30 minutos."""
+    ventana = request.args.get("ventana", 300, type=int)
+    if ventana not in (60, 300, 1800):
+        ventana = 300
+    con = db.conexion()
+    t1 = tiempo.ahora()
+    t0 = t1 - timedelta(seconds=ventana)
+    equipo = estado.estado_equipo(con, config.DISPOSITIVO_ID)
+    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=_serie(con, t0, t1), eventos=_franjas(con, t0, t1),
+                   umbrales=consultas.umbrales(con, config.DISPOSITIVO_ID, equipo))
+
+
+@bp.get("/evento/<int:evento_id>/lecturas")
+@login_requerido
+def lecturas_de_evento(evento_id):
+    con = db.conexion()
+    ev = consultas.evento(con, config.DISPOSITIVO_ID, evento_id)
+    if ev is None:
+        return jsonify(error="Evento no encontrado."), 404
+    t0, t1 = consultas.intervalo_de_evento(ev)
+    equipo = estado.estado_equipo(con, config.DISPOSITIVO_ID)
+    return jsonify(desde=_ms(t0), hasta=_ms(t1), puntos=_serie(con, t0, t1), eventos=_franjas(con, t0, t1),
+                   umbrales=consultas.umbrales(con, config.DISPOSITIVO_ID, equipo))
+
+
+@bp.get("/eventos_recientes")
+@login_requerido
+def eventos_recientes():
+    """Últimos eventos y réplicas para el Monitor, y el máximo del último evento real."""
+    con = db.conexion()
+    f = consultas.filtros({"desde": "2000-01-01", "hasta": "2999-12-31", "replicas": "1"})
+    filas = consultas.eventos(con, config.DISPOSITIVO_ID, f, 1)[:8]
+    iso = lambda d: tiempo.iso_panama(d) if d else None
+    lista = [{"id": e["id"], "inicio": iso(e["inicio"]), "nivel": e["nivel"], "pico_max_g": e["pico_max_g"],
+              "duracion_s": e["duracion_s"], "replica": e["descartado"], "sonora": e["sonora"],
+              "confirmado_por": e["confirmado_por"], "respuesta_s": e["respuesta_s"], "en_curso": e["fin"] is None and not e["descartado"]}
+             for e in filas]
+    ultimo = next((e for e in lista if not e["replica"]), None)
+    return jsonify(eventos=lista, ultimo=ultimo)
+
+
+@bp.get("/comandos")
+@login_requerido
+def lista_comandos():
+    filas = consultas.comandos_recientes(db.conexion(), config.DISPOSITIVO_ID)
+    return jsonify(comandos=[{"id": c["id"], "cmd": c["cmd"], "payload": c["payload"], "usuario": c["usuario"],
+                              "ts_envio": tiempo.iso_panama(c["ts_envio"]), "estado": c["estado"]} for c in filas])
 
 
 @bp.post("/comando")

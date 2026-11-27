@@ -56,7 +56,7 @@ small { color: var(--texto-2); }
 
 .menu { display: flex; align-items: center; gap: .25rem; padding: .35rem 1.25rem; background: var(--superficie); border-bottom: 1px solid var(--borde); }
 .menu a {
-  display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 1rem;
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .75rem; white-space: nowrap;
   border-radius: var(--radio); color: var(--texto); text-decoration: none; font-weight: 500;
 }
 .menu a:hover { background: #EEF0F4; }
@@ -145,5 +145,48 @@ input[type=text], input[type=password], input[type=number], input[type=date], se
 .lista li.n-FUERTE { border-left-color: var(--fuerte-linea); } .lista li.n-INFO { border-left-color: var(--primario); }
 .lista .hora { color: var(--texto-2); font-size: .85rem; white-space: nowrap; }
 .sub { color: var(--texto-2); margin: .4rem 0 0; font-size: .9rem; }
+
+/* ---------- Pantallas: monitor, historial, evento, ranking, control, equipo ---------- */
+.titulo-fila { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.rejilla { display: grid; grid-template-columns: 360px 1fr; gap: 1rem; margin-bottom: 1rem; }
+.rejilla .tarjeta { margin: 0; }
+.grande { font-size: 3.4rem; font-weight: 700; line-height: 1.1; }
+.pista { position: relative; height: 18px; background: #E6E9EF; border-radius: 9px; margin: 1.6rem 0 2.4rem; }
+.relleno { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 9px; background: var(--reposo-linea); width: 0; transition: width .4s; }
+.marca { position: absolute; top: -6px; bottom: -6px; width: 2px; background: #14181F; }
+.marca span { position: absolute; top: 26px; left: -26px; width: 54px; text-align: center; font-size: .72rem; color: var(--texto-2); }
+.sub { color: var(--texto-2); margin: .3rem 0 0; }
+canvas { width: 100%; height: 300px; display: block; }
+.ventanas { display: flex; gap: .4rem; margin: .5rem 0; }
+.ventanas .btn { min-height: 36px; padding: 0 .8rem; }
+.ventanas .btn.sel { background: var(--primario); color: #fff; border-color: var(--primario); }
+.leyenda { font-size: .85rem; }
+.muestra { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--primario); vertical-align: middle; margin-left: .5rem; }
+.muestra.m-rms { border-top: 3px dashed var(--rms); }
+.ml-auto { margin-left: auto; min-height: 36px; font-size: .9rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+th { font-size: .85rem; color: var(--texto-2); }
+.tabla-datos th { width: 22rem; font-size: 1rem; color: var(--texto); }
+progress { width: 100%; max-width: 220px; height: 14px; accent-color: var(--primario); }
+.filtros { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+.filtros > div { min-width: 11rem; }
+.alinea-abajo { display: flex; align-items: flex-end; }
+.botones-csv { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0 0; }
+.paginas { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: .8rem; }
+.fila-form { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; }
+.interruptor { display: flex; align-items: center; gap: .6rem; margin: .6rem 0; font-weight: 600; }
+.interruptor input { width: 22px; height: 22px; }
+.datos { list-style: none; margin: 0; padding: 0; }
+.datos li { margin: .35rem 0; }
+.linea { list-style: none; margin: 0; padding: 0; border-left: 3px solid var(--borde); }
+.linea li { display: flex; gap: .8rem; padding: .4rem .8rem; }
+.linea .hora, .datos .hora { color: var(--texto-2); white-space: nowrap; }
+dialog { border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.2rem 1.5rem; max-width: 28rem; }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dlg-botones { display: flex; justify-content: flex-end; gap: .6rem; }
+.pantalla-completa .menu, .pantalla-completa .pie { display: none; }
+.pantalla-completa canvas { height: 46vh; }
+.pantalla-completa .grande { font-size: 5rem; }
 
 @media (prefers-reduced-motion: reduce) { .banner.sin-atender { animation: none; } }
