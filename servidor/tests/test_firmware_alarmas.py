@@ -119,3 +119,56 @@ def test_modo_noche_fuerte_si_se_enclava():
 def test_ya_no_existe_el_silencio_temporal():
     assert not hasattr(alarmas.GestorAlarmas, "silenciar")
     assert not hasattr(cfg, "SILENCIO_S")
+
+
+# ------------------------------------------------------------------ línea base fija (Wokwi, control manual del MPU-6050)
+from sensor import FiltroPasaAltos, Ventana, magnitud   # noqa: E402
+import pruebas                                            # noqa: E402
+
+
+def simular(alfa, tramos):
+    """tramos: lista de (segundos, desplazamiento_x_g). Devuelve el gestor, los eventos y los picos por ventana."""
+    filtro = FiltroPasaAltos(alfa)
+    filtro.calibrar([(0.0, 0.0, 1.0)] * 100)
+    g = alarmas.GestorAlarmas(cfg)
+    ventana = Ventana(50)
+    eventos, picos, n = [], [], 0
+    for segundos, x in tramos:
+        for _ in range(int(segundos * 50)):
+            n += 1
+            ventana.agregar(magnitud(filtro.aplicar((x, 0.0, 1.0))))
+            if n % 25 == 0 and ventana.llena():
+                picos.append(ventana.pico())
+                eventos += g.actualizar(n * 20, ventana.pico(), ventana.rms())
+    return g, eventos, picos
+
+
+def test_con_el_filtro_normal_un_valor_mantenido_se_apaga_en_un_segundo():
+    _, eventos, picos = simular(cfg.ALFA_PASA_ALTOS, [(2, 0.0), (6, 0.5)])         # control desplazado 0,5 g y mantenido 6 s
+    assert max(picos[-4:]) < 0.04                                                    # al final ya "no marca nada"
+    assert [e["tipo"] for e in eventos] == ["descartado"]                            # solo se ve como golpe corto
+
+
+def test_con_la_linea_base_fija_un_valor_mantenido_sigue_siendo_temblor():
+    g, eventos, picos = simular(0.0, [(2, 0.0), (6, 0.5)])
+    assert all(abs(p - 0.5) < 0.02 for p in picos[-6:])                              # sigue marcando 0,5 g mientras se mantiene
+    assert [e["tipo"] for e in eventos][:1] == ["inicio"] and eventos[0]["nivel"] == "FUERTE"
+    assert g.estado == alarmas.FUERTE and g.alarma_pendiente()
+
+
+def test_con_la_linea_base_fija_al_soltar_el_control_el_evento_termina_sin_un_segundo_evento():
+    g, eventos, _ = simular(0.0, [(2, 0.0), (6, 0.5), (6, 0.0)])                     # se mantiene y se suelta
+    tipos = [e["tipo"] for e in eventos]
+    assert tipos == ["inicio", "fin"]                                                # no aparece un evento falso al soltar
+    assert g.alarma_pendiente()                                                      # la alarma sigue hasta confirmarla
+
+
+def test_el_nivel_sigue_al_valor_que_se_mantiene():
+    for x, nivel in ((0.08, "LEVE"), (0.2, "MODERADO"), (0.5, "FUERTE")):
+        _, eventos, _ = simular(0.0, [(2, 0.0), (6, x)])
+        assert eventos[0]["tipo"] == "inicio" and eventos[0]["nivel"] == nivel, (x, eventos[:1])
+
+
+def test_el_escenario_wokwi_no_inyecta_senal_sintetica():
+    assert pruebas.senal("wokwi", 12.3) == (0.0, 0.0, 0.0)
+    assert pruebas.senal("manual", 12.3) == (0.0, 0.0, 0.0)

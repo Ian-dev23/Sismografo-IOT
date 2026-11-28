@@ -309,3 +309,10 @@ def test_modo_noche_y_armado(cliente, bd):
     assert post_json(cliente, t, "/api/comando", {"cmd": "modo", "valor": "noche"}).status_code == 202
     assert post_json(cliente, t, "/api/comando", {"cmd": "desarmar"}).status_code == 202
     assert bd.execute("SELECT modo, armado FROM sismo.configuracion").fetchone() == ("noche", False)
+
+
+def test_el_css_hace_que_el_atributo_hidden_siempre_oculte():
+    """Sin esta regla, '.error { display: flex }' anulaba 'hidden' y los avisos rojos nunca desaparecían."""
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[1] / "static" / "css" / "estilo.css").read_text(encoding="utf-8")
+    assert "[hidden] { display: none !important; }" in css

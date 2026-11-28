@@ -67,12 +67,14 @@ TOPICO_BASE = "utp/sismografo/" + DISPOSITIVO
 ARCHIVO_PENDIENTES = "pendientes.jsonl"
 MAX_PENDIENTES = 200
 
-# ---------- Escenario de prueba (solo simulación) ----------
-# "manual"     : sin señal inyectada; en Wokwi se mueven los controles del MPU-6050; en el montaje real, la vibración real
+# ---------- Escenario de prueba ----------
+# "wokwi"      : (valor por defecto) sin señal inyectada; tú mueves los controles del MPU-6050 en Wokwi. La línea
+#                base se calibra al arrancar y queda FIJA: un valor que mantienes cuenta mientras lo mantengas.
+# "manual"     : sin señal inyectada y con el filtro pasa-altos normal (para el MONTAJE REAL con vibración real)
 # "reposo"     : solo ruido pequeño
 # "golpes"     : golpes y pasos aislados (no deben generar alarma)
 # "sostenida"  : vibración sostenida que sube de leve a moderado y fuerte
 # "noche"      : igual que "sostenida" pero con el modo noche activado
 # "sin_atender": vibración fuerte larga sin confirmar (escalamiento)
-# "secuencia"  : reposo -> golpes -> sostenida (para la presentación)
-ESCENARIO = "manual"        # por defecto NO se genera ningún temblor automático
+# "secuencia"  : reposo -> golpes -> sostenida (demostración automática)
+ESCENARIO = "wokwi"

@@ -12,7 +12,7 @@ CÓMO PROBARLO EN WOKWI (conectado a tu servidor)
 4. En config.py cambia DISPOSITIVO por el nombre ÚNICO de tu equipo. Debe ser IDÉNTICO al
    DISPOSITIVO_ID del archivo .env del servidor (por ejemplo sismo-1gs132-56258d).
    Opcional: en vez de editar config.py, crea secretos.py con DISPOSITIVO = "..." (ver secretos_ejemplo.py).
-5. config.py ya trae ESCENARIO = "manual": el equipo NO genera ningún temblor por sí solo. Los temblores
+5. config.py ya trae ESCENARIO = "wokwi": el equipo NO genera ningún temblor por sí solo. Los temblores
    los provocas tú moviendo los controles del MPU-6050 en Wokwi (ver "USO MANUAL" más abajo).
    (Para una demostración automática: ESCENARIO = "secuencia", que hace golpes y una vibración sostenida.)
 6. Pulsa Play. Con el botón azul se confirma la alarma.
@@ -23,13 +23,17 @@ tus mensajes o enviarte comandos, por eso el nombre del equipo debe ser único. 
 En el servidor, el .env debe tener MQTT_HOST=broker.hivemq.com, MQTT_PUERTO=1883 y MQTT_TLS=0.
 
 USO MANUAL DEL ACELERÓMETRO EN WOKWI
-- Al arrancar, el equipo se calibra (unos 2 s) con los valores que tenga el MPU-6050 en ese momento: no los muevas.
-- El filtro pasa-altos quita la gravedad y todo lo que no cambia: un valor que se deja FIJO deja de contar en
-  alrededor de 1 segundo. Lo que cuenta es el CAMBIO.
-- Un movimiento brusco de un control = golpe corto: se informa como RÉPLICA (no llega a temblor).
-- Para un TEMBLOR hay que mantener la vibración más de 2 segundos: mueve el control de un lado a otro, como si
-  sacudieras el sensor, durante varios segundos. Cuanto más amplio el movimiento (en g), más alto el nivel:
-  0,05 g leve, 0,15 g medio, 0,30 g fuerte.
+- En Wokwi el "reposo" es SIEMPRE el físico: X = 0 g, Y = 0 g, Z = 1 g (el valor por defecto del MPU-6050).
+  Antes de pulsar Play deja los tres controles así. IMPORTANTE: Wokwi conserva la posición de los controles entre
+  un reinicio y otro; si los dejaste en otra posición, el equipo lo tomará como vibración desde el primer segundo.
+  (El comando "Calibrar reposo" del dashboard toma como nuevo reposo la posición actual de los controles.)
+- Lo que cuenta es la diferencia entre el valor actual y el reposo, mientras la mantengas:
+  * Mover un control y soltarlo enseguida (menos de 2 s) = golpe corto: se informa como RÉPLICA.
+  * Mantener un control desplazado MÁS de 2 s = TEMBLOR, y sigue activo mientras lo mantengas.
+  * El nivel depende de cuánto lo desplaces (en g): 0,05 g leve, 0,15 g medio, 0,30 g fuerte.
+  * Al volver el control a su posición de reposo, el temblor termina a los 3 s.
+- La lectura que verás en la consola es la distancia, en g, entre la posición actual de los controles y el reposo.
+  Con X=0,05 Y=0,2 Z=0,35 y el reposo (0, 0, 1) son unos 0,68 g.
 
 CÓMO FUNCIONA LA ALARMA
 - Una alarma sonora NO se apaga sola. Si el temblor termina, la alarma sigue activa (LEDs y buzzer)
@@ -41,7 +45,7 @@ CÓMO FUNCIONA LA ALARMA
 - Niveles: LEVE (verde), MEDIO (amarillo; internamente "MODERADO") y FUERTE (rojo).
 
 MONTAJE REAL
-- Pon ESCENARIO = "manual" en config.py (desactiva la señal sintética: la vibración es real).
+- Pon ESCENARIO = "manual" en config.py (sin señal sintética y con el filtro pasa-altos normal: la vibración es real).
 - Crea secretos.py (NO se sube a git) a partir de secretos_ejemplo.py con la red Wi-Fi del aula,
   la IP de la PC servidor, el puerto 8883, TLS y el usuario/clave de HiveMQ CE (File RBAC).
 - Si aparece "no module named umqtt", instala umqtt.simple en la placa con mip.

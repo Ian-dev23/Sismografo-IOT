@@ -45,7 +45,10 @@ while mpu is None:
         time.sleep(1)
 
 gestor = GestorAlarmas(cfg)
-filtro = FiltroPasaAltos(cfg.ALFA_PASA_ALTOS)
+# En Wokwi el MPU-6050 entrega valores fijos que se cambian a mano: la línea base se calibra al arrancar y
+# NO se mueve (alfa = 0), así un valor mantenido cuenta mientras se mantenga. En el montaje real se usa el
+# filtro pasa-altos normal, que elimina la gravedad y la deriva lenta.
+filtro = FiltroPasaAltos(0.0 if cfg.ESCENARIO == "wokwi" else cfg.ALFA_PASA_ALTOS)
 n_ventana = int(cfg.FREC_MUESTREO_HZ * cfg.VENTANA_S)
 n_paso = int(cfg.FREC_MUESTREO_HZ * cfg.PASO_S)
 ventana = Ventana(n_ventana)
@@ -82,7 +85,12 @@ def ts_iso():
 muestras_pendientes = 0
 boton_pulsado = False
 t_ultimo_boton = 0
-pedir_calibracion = True
+# En Wokwi el reposo es SIEMPRE el físico (X=0, Y=0, Z=1 g): no se calibra al arrancar, porque Wokwi conserva la
+# posición de los controles entre un reinicio y otro y se tomaría como "reposo" una posición cualquiera.
+# El comando "Calibrar reposo" del dashboard sigue funcionando. En el montaje real sí se calibra al encender.
+pedir_calibracion = cfg.ESCENARIO != "wokwi"
+if not pedir_calibracion:
+    print("[calibracion] escenario wokwi: reposo fijo X=0 Y=0 Z=1 g (ponga los controles del MPU-6050 así antes de Play)")
 
 
 def al_tick(_t):
@@ -136,10 +144,22 @@ def procesar_comando(d):
         return
     print("[cmd] aplicado:", cmd)
     # El ack repite el 'id' del comando para que el servidor sepa a cuál responde.
-    red.publicar("ack", {"cmd": cmd, "ok": True, "id": d.get("id"), "parametros": gestor.parametros()}, qos=1)
+    # Si se cae la conexión justo ahora, el ack se guarda y se envía al reconectar.
+    red.publicar("ack", {"cmd": cmd, "ok": True, "id": d.get("id"), "parametros": gestor.parametros()}, qos=1, guardar=True)
 
 
-red = Red(cfg, procesar_comando)
+comandos_en_cola = []
+
+
+def encolar_comando(d):
+    """Callback de MQTT: solo guarda el comando. Se atiende en el ciclo principal, FUERA del callback, porque
+    publicar con QoS 1 desde dentro del callback puede dejar al equipo esperando para siempre un acuse (PUBACK)
+    que no llega: se congelarían los LEDs, el buzzer y el botón."""
+    if len(comandos_en_cola) < 10:
+        comandos_en_cola.append(d)
+
+
+red = Red(cfg, encolar_comando)
 
 
 def calibrar():
@@ -234,6 +254,8 @@ while True:
 
         ind.aplicar(gestor.salidas(ahora_ms()))
         red.mantener()
+        while comandos_en_cola:                       # comandos recibidos por MQTT (confirmar, config, modo...)
+            procesar_comando(comandos_en_cola.pop(0))
 
         if red.wifi_ok() and time.ticks_diff(time.ticks_ms(), t_ntp) >= (3600000 if hora_ok else 30000):
             sincronizar_hora()

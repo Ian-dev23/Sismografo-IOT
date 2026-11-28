@@ -130,10 +130,19 @@ class Red:
         except Exception as e:
             print("[red] no se pudo conectar al broker:", e)
 
+    def _limite_de_espera(self, segundos=2):
+        """Evita que un publish QoS 1 espere el acuse del broker para siempre: tras 'segundos' lanza OSError y
+        el equipo sigue (se marca el broker como perdido y se reconecta)."""
+        try:
+            self.cliente.sock.settimeout(segundos)
+        except Exception:
+            pass
+
     def publicar(self, clave, datos, retener=False, qos=0, guardar=False):
         texto = json.dumps(datos)
         if self.mqtt_ok:
             try:
+                self._limite_de_espera()
                 self.cliente.publish(self.top[clave], texto, retain=retener, qos=qos)
                 return True
             except Exception as e:

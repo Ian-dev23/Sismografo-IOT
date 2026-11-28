@@ -23,6 +23,10 @@
   --radio: 10px;
 }
 
+/* El atributo hidden debe ganar siempre: sin esto, reglas como ".error { display: flex }" lo anulan y el
+   elemento nunca se oculta. */
+[hidden] { display: none !important; }
+
 * { box-sizing: border-box; }
 html { font-size: 18px; }
 body {

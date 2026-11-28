@@ -52,7 +52,7 @@ def senal(escenario, t):
                 dx += _golpe(t, t0 + 5, amp)        # golpes entre 10 y 23 s
         else:
             dx = _sostenida(t - 25, TRAMOS_SOSTENIDA)  # sostenida desde 30 s
-    elif escenario == "manual":
+    elif escenario in ("manual", "wokwi"):
         return (0.0, 0.0, 0.0)
     # ruido de fondo pequeño en todos los escenarios sintéticos
     return (dx + _ruido(0.004), 0.3 * dx + _ruido(0.004), _ruido(0.004))
