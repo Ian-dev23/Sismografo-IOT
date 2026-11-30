@@ -32,7 +32,10 @@
 <section class="tarjeta">
   <h2>Lecturas del intervalo</h2>
   <canvas id="grafica" data-evento="{{ ev.id }}" aria-label="Gráfica de las lecturas del evento"></canvas>
-  <p class="botones-csv"><a class="btn btn-secundario" href="{{ url_for('vistas.exportar_un_evento', evento_id=ev.id) }}">{{ icono('arrow-down-tray') }}CSV de este evento</a></p>
+  <p class="botones-csv">
+    <a class="btn btn-secundario" href="{{ url_for('vistas.exportar_un_evento_excel', evento_id=ev.id) }}">{{ icono('arrow-down-tray') }}Excel de este evento</a>
+    <a class="btn btn-secundario" href="{{ url_for('vistas.exportar_un_evento', evento_id=ev.id) }}">{{ icono('arrow-down-tray') }}CSV de este evento</a>
+  </p>
 </section>
 
 <section class="tarjeta">

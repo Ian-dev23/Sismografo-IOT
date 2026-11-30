@@ -82,8 +82,11 @@ def test_csv_de_eventos_tiene_columnas_fijas_y_formato_para_excel(cliente, bd):
     filas = filas_csv(r)
     assert filas[0] == list(csvexport.COLUMNAS_EVENTOS)
     assert len(filas) == 2                                            # sin réplicas por defecto
-    assert filas[1][1] == "Temblor" and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", filas[1][3])
-    assert filas[1][9] == "Sí" and filas[1][11] == "Botón físico" and filas[1][14] == DISP
+    fila = dict(zip(filas[0], filas[1]))
+    assert fila["Tipo"] == "Temblor" and re.fullmatch(r"\d{4}-\d\d-\d\d", fila["Fecha"]) and re.fullmatch(r"\d\d:\d\d:\d\d", fila["Hora inicio"])
+    assert fila["Alarma sonora"] == "Sí" and fila["Confirmado por"] == "Botón físico" and fila["Equipo"] == DISP
+    r = cliente.get("/exportar/eventos.xlsx?desde=2020-01-01&hasta=2999-12-31")
+    assert r.status_code == 200 and r.mimetype.endswith("spreadsheetml.sheet") and r.get_data()[:2] == b"PK"
     assert len(filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31&replicas=1"))) == 3
 
 
@@ -91,7 +94,7 @@ def test_csv_neutraliza_formulas(cliente, bd):
     como_admin(cliente)
     evento(bd, 1, fin=True, confirmado=True)
     bd.execute("UPDATE sismo.eventos SET confirmado_por = '=HYPERLINK(\"http://x\")'")
-    celda = filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31"))[1][11]
+    celda = filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31"))[1][12]
     assert celda.startswith("'=")
 
 
@@ -110,7 +113,8 @@ def test_csv_de_un_evento(cliente, bd):
     evento(bd, 1, fin=True)
     eid = bd.execute("SELECT id FROM sismo.eventos").fetchone()[0]
     filas = filas_csv(cliente.get(f"/exportar/evento/{eid}.csv"))
-    assert filas[0][0] == "Fecha y hora" and len(filas) >= 2
+    assert filas[0][0] == "Fecha" and len(filas) >= 2
+    assert cliente.get(f"/exportar/evento/{eid}.xlsx").status_code == 200
     assert cliente.get("/exportar/evento/99999.csv").status_code == 404
 
 

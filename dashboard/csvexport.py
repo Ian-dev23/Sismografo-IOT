@@ -1,11 +1,13 @@
-"""Exportación a CSV pensada para abrirse directo en Excel con la configuración regional de Panamá.
+"""Exportación de eventos y lecturas: columnas comunes y archivo CSV pensado para Excel en Panamá.
 
-Formato, igual en todos los archivos:
+Las columnas y los valores (ya legibles: Sí/No, MEDIO en vez de MODERADO, "admin (panel web)") se definen
+una sola vez aquí y los usan tanto el CSV como el Excel (xlsxexport.py).
+
+Formato del CSV, igual en todos los archivos:
 - Columnas separadas por ";" (el separador de listas de Windows en español) y decimales con punto (es-PA).
 - UTF-8 con marca BOM, para que Excel muestre bien los acentos.
-- Fechas "AAAA-MM-DD HH:MM:SS" en hora de Panamá: Excel las reconoce como fecha y también se ordenan bien
-  como texto.
-- Encabezados en español con su unidad, y valores legibles: Sí/No, MEDIO en vez de MODERADO, "admin (panel web)".
+- Fecha y hora en columnas separadas ("2026-11-29" y "20:33:02", hora de Panamá): así Excel las reconoce y
+  las muestra completas sin tener que ensanchar la columna.
 - Filas en orden cronológico, de la más antigua a la más reciente.
 - Las celdas de texto que empiezan con = + - @ se neutralizan para que la hoja de cálculo no las interprete
   como fórmulas.
@@ -19,61 +21,87 @@ from servidor.comun.tiempo import a_panama
 
 SEPARADOR = ";"
 
-COLUMNAS_EVENTOS = ("ID", "Tipo", "Nivel", "Inicio", "Fin", "Duración (s)", "Pico (g)", "RMS máx. (g)", "Modo",
-                    "Alarma sonora", "Sin atender", "Confirmado por", "Confirmado el", "Respuesta (s)", "Equipo")
-COLUMNAS_LECTURAS = ("Fecha y hora", "Pico (g)", "RMS (g)", "Estado", "Modo", "Equipo")
+# Columnas: (encabezado, tipo). Tipos: entero, texto, fecha, hora, seg (1 decimal), g (3 decimales).
+EVENTOS = (("ID", "entero"), ("Tipo", "texto"), ("Nivel", "texto"), ("Fecha", "fecha"), ("Hora inicio", "hora"),
+           ("Hora fin", "hora"), ("Duración (s)", "seg"), ("Pico (g)", "g"), ("RMS máx. (g)", "g"), ("Modo", "texto"),
+           ("Alarma sonora", "texto"), ("Sin atender", "texto"), ("Confirmado por", "texto"),
+           ("Fecha confirmación", "fecha"), ("Hora confirmación", "hora"), ("Respuesta (s)", "seg"), ("Equipo", "texto"))
+LECTURAS = (("Fecha", "fecha"), ("Hora", "hora"), ("Pico (g)", "g"), ("RMS (g)", "g"), ("Estado", "texto"),
+            ("Modo", "texto"), ("Equipo", "texto"))
+
+COLUMNAS_EVENTOS = tuple(c for c, _ in EVENTOS)
+COLUMNAS_LECTURAS = tuple(c for c, _ in LECTURAS)
 
 
-# ---------------------------------------------------------------- formato de cada tipo de dato
-def texto(v):
-    """Texto tal cual, salvo que empiece como una fórmula: entonces se antepone un apóstrofo."""
-    if v is None:
-        return ""
-    v = str(v)
-    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
-
-
-def fecha(v):
-    return a_panama(v).strftime("%Y-%m-%d %H:%M:%S") if v is not None else ""
-
-
-def numero(v, decimales):
-    return f"{v:.{decimales}f}" if v is not None else ""
-
-
+# ---------------------------------------------------------------- valores legibles
 def si_no(v):
-    return "" if v is None else ("Sí" if v else "No")
+    return None if v is None else ("Sí" if v else "No")
 
 
 def nivel(n):
-    return "MEDIO" if n == "MODERADO" else texto(n)
+    return "MEDIO" if n == "MODERADO" else n
 
 
 def quien(p):
     """Quién confirmó, igual que en el dashboard: 'boton' -> Botón físico, 'web:admin' -> admin (panel web)."""
     if not p:
-        return ""
+        return None
     if p == "boton":
         return "Botón físico"
     if p == "web":
         return "Panel web"
-    return texto(p.replace("web:", "", 1) + " (panel web)")
+    return p.replace("web:", "", 1) + " (panel web)"
 
 
 def modo(m):
-    return texto(m.capitalize()) if m else ""
+    return m.capitalize() if m else None
 
 
-# ---------------------------------------------------------------- filas
+def local(dt):
+    """Fecha y hora de Panamá sin zona horaria (Excel no admite zonas)."""
+    return a_panama(dt).replace(tzinfo=None) if dt is not None else None
+
+
+def valores_evento(disp, e):
+    """Valores de un evento en el orden de EVENTOS. Las fechas y horas son datetime; los números, float."""
+    ini, fin, conf = local(e["inicio"]), local(e["fin"]), local(e["confirmado_en"])
+    return (e["id"], "Réplica" if e["descartado"] else "Temblor", nivel(e["nivel"]), ini, ini, fin,
+            e["duracion_s"], e["pico_max_g"], e["rms_max_g"], modo(e["modo"]), si_no(e["sonora"]), si_no(e["escalado"]),
+            quien(e["confirmado_por"]), conf, conf, e["respuesta_s"], disp)
+
+
+def valores_lectura(disp, ts, pico_g, rms_g, estado, modo_):
+    ts = local(ts)
+    return (ts, ts, pico_g, rms_g, nivel(estado), modo(modo_), disp)
+
+
+# ---------------------------------------------------------------- formato CSV
+def texto(v):
+    """Texto tal cual, salvo que empiece como una fórmula: entonces se antepone un apóstrofo."""
+    v = str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def numero(v, decimales):
+    return f"{v:.{decimales}f}"
+
+
+FORMATO_CSV = {
+    "entero": str, "texto": texto, "fecha": lambda v: v.strftime("%Y-%m-%d"), "hora": lambda v: v.strftime("%H:%M:%S"),
+    "seg": lambda v: numero(v, 1), "g": lambda v: numero(v, 3),
+}
+
+
+def a_csv(columnas, valores):
+    return tuple("" if v is None else FORMATO_CSV[tipo](v) for (_, tipo), v in zip(columnas, valores))
+
+
 def fila_evento(disp, e):
-    return (e["id"], "Réplica" if e["descartado"] else "Temblor", nivel(e["nivel"]), fecha(e["inicio"]), fecha(e["fin"]),
-            numero(e["duracion_s"], 1), numero(e["pico_max_g"], 3), numero(e["rms_max_g"], 3), modo(e["modo"]),
-            si_no(e["sonora"]), si_no(e["escalado"]), quien(e["confirmado_por"]), fecha(e["confirmado_en"]),
-            numero(e["respuesta_s"], 1), texto(disp))
+    return a_csv(EVENTOS, valores_evento(disp, e))
 
 
-def fila_lectura(disp, ts, pico_g, rms_g, estado, modo_):
-    return (fecha(ts), numero(pico_g, 3), numero(rms_g, 3), nivel(estado), modo(modo_), texto(disp))
+def fila_lectura(disp, *lectura):
+    return a_csv(LECTURAS, valores_lectura(disp, *lectura))
 
 
 # ---------------------------------------------------------------- respuesta HTTP

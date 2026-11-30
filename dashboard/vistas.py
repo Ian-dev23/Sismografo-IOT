@@ -4,7 +4,7 @@ from datetime import timedelta
 import psycopg
 from flask import Blueprint, Response, abort, render_template, request, url_for
 
-from dashboard import consultas, csvexport, db, estado
+from dashboard import consultas, csvexport, db, estado, xlsxexport
 from dashboard.auth import login_requerido
 from servidor.comun import config
 from servidor.comun.tiempo import ahora
@@ -93,13 +93,25 @@ def _texto(mensaje, codigo=400):
     return Response(mensaje, status=codigo, mimetype="text/plain; charset=utf-8")
 
 
+def _eventos_cronologicos(f):
+    # La consulta del historial viene de la más reciente a la más antigua; los archivos van en orden cronológico.
+    return reversed(consultas.eventos(db.conexion(), DISP, f))
+
+
 @bp.get("/exportar/eventos.csv")
 @login_requerido
 def exportar_eventos():
     f = consultas.filtros(request.args)
-    # La consulta del historial viene de la más reciente a la más antigua; el CSV va en orden cronológico.
-    filas = [csvexport.fila_evento(DISP, e) for e in reversed(consultas.eventos(db.conexion(), DISP, f))]
+    filas = [csvexport.fila_evento(DISP, e) for e in _eventos_cronologicos(f)]
     return csvexport.respuesta(f"sismografo_eventos_{f['desde']}_a_{f['hasta']}.csv", csvexport.COLUMNAS_EVENTOS, filas)
+
+
+@bp.get("/exportar/eventos.xlsx")
+@login_requerido
+def exportar_eventos_excel():
+    f = consultas.filtros(request.args)
+    filas = [csvexport.valores_evento(DISP, e) for e in _eventos_cronologicos(f)]
+    return xlsxexport.respuesta(f"sismografo_eventos_{f['desde']}_a_{f['hasta']}.xlsx", "Eventos", csvexport.EVENTOS, filas)
 
 
 @bp.get("/exportar/lecturas.csv")
@@ -121,13 +133,24 @@ def _lecturas_en_flujo(f):
             yield csvexport.fila_lectura(DISP, *r)
 
 
-@bp.get("/exportar/evento/<int:evento_id>.csv")
-@login_requerido
-def exportar_un_evento(evento_id):
+def _lecturas_de_evento(evento_id):
     con = db.conexion()
     ev = consultas.evento(con, DISP, evento_id)
     if ev is None:
         abort(404)
     t0, t1 = consultas.intervalo_de_evento(ev)
-    filas = [csvexport.fila_lectura(DISP, *r[:5]) for r in consultas.lecturas_entre(con, DISP, t0, t1)]
+    return consultas.lecturas_entre(con, DISP, t0, t1)
+
+
+@bp.get("/exportar/evento/<int:evento_id>.csv")
+@login_requerido
+def exportar_un_evento(evento_id):
+    filas = [csvexport.fila_lectura(DISP, *r[:5]) for r in _lecturas_de_evento(evento_id)]
     return csvexport.respuesta(f"sismografo_evento_{evento_id}_lecturas.csv", csvexport.COLUMNAS_LECTURAS, filas)
+
+
+@bp.get("/exportar/evento/<int:evento_id>.xlsx")
+@login_requerido
+def exportar_un_evento_excel(evento_id):
+    filas = [csvexport.valores_lectura(DISP, *r[:5]) for r in _lecturas_de_evento(evento_id)]
+    return xlsxexport.respuesta(f"sismografo_evento_{evento_id}_lecturas.xlsx", f"Evento {evento_id}", csvexport.LECTURAS, filas)

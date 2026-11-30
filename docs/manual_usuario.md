@@ -90,20 +90,25 @@ marcas **×** para las réplicas y huecos "Sin datos" cuando se pierde la conexi
 ### Historial
 Lista de temblores con fecha y hora, nivel, pico, duración, modo, si sonó y quién confirmó. Filtros por fechas y nivel;
 la casilla **"Incluir réplicas"** agrega los golpes cortos. Se pagina de 20 en 20. Cada fila abre el **detalle**.
-- **CSV de eventos** y **CSV de lecturas** respetan los filtros activos. Las lecturas son una por segundo, por eso el
-  rango máximo es de 31 días.
-- El archivo se llama, por ejemplo, `eventos_2026-12-01_2026-12-05.csv`. Las fechas van en formato ISO 8601 con la hora de
-  Panamá (`2026-12-01T10:15:02-05:00`) y los decimales con punto. Se abre en Excel sin problemas.
-- Columnas de `eventos.csv`: id, dispositivo, inicio, fin, duracion_s, nivel, pico_max_g, rms_max_g, modo, sonora,
-  escalado, replica, confirmado_por, confirmado_en, respuesta_s.
-- Columnas de `lecturas.csv`: ts, dispositivo, pico_g, rms_g, estado, modo.
+- **Excel de eventos**, **CSV de eventos** y **CSV de lecturas** respetan los filtros activos. Las lecturas son una por
+  segundo, por eso el rango máximo es de 31 días (y por eso van solo en CSV: pueden superar el límite de filas de Excel).
+- **Excel (.xlsx)**: es la opción para revisar los datos. Se abre listo: columnas con el ancho justo, encabezado fijo con
+  filtros, y fechas, horas y números con su formato.
+- **CSV**: para importar en otros programas. Columnas separadas por `;`, decimales con punto, fecha (`2026-12-01`) y
+  hora (`10:15:02`, hora de Panamá) en columnas separadas, y filas en orden cronológico. En Excel puede hacer falta
+  ensanchar alguna columna para ver textos largos.
+- Los archivos se llaman, por ejemplo, `sismografo_eventos_2026-12-01_a_2026-12-05.xlsx` (o `.csv`).
+- Columnas de eventos: ID, Tipo (Temblor o Réplica), Nivel, Fecha, Hora inicio, Hora fin, Duración (s), Pico (g),
+  RMS máx. (g), Modo, Alarma sonora, Sin atender, Confirmado por, Fecha confirmación, Hora confirmación,
+  Respuesta (s), Equipo.
+- Columnas de lecturas: Fecha, Hora, Pico (g), RMS (g), Estado, Modo, Equipo.
 
 *[Captura pendiente: historial con filtros]* · *[Captura pendiente: CSV abierto en una hoja de cálculo]*
 
 ### Detalle de evento
 Datos del evento, gráfica de las lecturas desde 15 s antes hasta 15 s después, y la **línea de tiempo** de mensajes
 (inicio, cambios de nivel, confirmación o escalamiento, fin). Esa bitácora no se puede modificar ni borrar desde la
-interfaz. Incluye el botón **CSV de este evento**.
+interfaz. Incluye los botones **Excel de este evento** y **CSV de este evento**, con las lecturas del intervalo.
 
 ### Ranking
 Los 10 eventos de mayor **intensidad pico** del periodo (hoy, 7 días o todo), el conteo por nivel y el número de réplicas.
