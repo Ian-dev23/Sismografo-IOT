@@ -97,8 +97,9 @@ def _texto(mensaje, codigo=400):
 @login_requerido
 def exportar_eventos():
     f = consultas.filtros(request.args)
-    filas = [csvexport.fila_evento(DISP, e) for e in consultas.eventos(db.conexion(), DISP, f)]
-    return csvexport.respuesta(f"eventos_{f['desde']}_{f['hasta']}.csv", csvexport.COLUMNAS_EVENTOS, filas)
+    # La consulta del historial viene de la más reciente a la más antigua; el CSV va en orden cronológico.
+    filas = [csvexport.fila_evento(DISP, e) for e in reversed(consultas.eventos(db.conexion(), DISP, f))]
+    return csvexport.respuesta(f"sismografo_eventos_{f['desde']}_a_{f['hasta']}.csv", csvexport.COLUMNAS_EVENTOS, filas)
 
 
 @bp.get("/exportar/lecturas.csv")
@@ -108,7 +109,7 @@ def exportar_lecturas():
     if (f["hasta"] - f["desde"]).days + 1 > consultas.MAX_DIAS_LECTURAS:
         return _texto(f"El rango es demasiado largo: las lecturas son 1 por segundo. Elija como máximo "
                       f"{consultas.MAX_DIAS_LECTURAS} días.")
-    return csvexport.respuesta(f"lecturas_{f['desde']}_{f['hasta']}.csv", csvexport.COLUMNAS_LECTURAS, _lecturas_en_flujo(f))
+    return csvexport.respuesta(f"sismografo_lecturas_{f['desde']}_a_{f['hasta']}.csv", csvexport.COLUMNAS_LECTURAS, _lecturas_en_flujo(f))
 
 
 def _lecturas_en_flujo(f):
@@ -117,7 +118,7 @@ def _lecturas_en_flujo(f):
         flujo = con.cursor().stream("SELECT ts, pico_g, rms_g, estado, modo FROM lecturas WHERE dispositivo_id = %s "
                                     "AND ts >= %s AND ts < %s ORDER BY ts", (DISP, f["t0"], f["t1"]))
         for r in flujo:
-            yield (r[0], DISP, r[1], r[2], r[3], r[4])
+            yield csvexport.fila_lectura(DISP, *r)
 
 
 @bp.get("/exportar/evento/<int:evento_id>.csv")
@@ -128,5 +129,5 @@ def exportar_un_evento(evento_id):
     if ev is None:
         abort(404)
     t0, t1 = consultas.intervalo_de_evento(ev)
-    filas = [(r[0], DISP, r[1], r[2], r[3], r[4]) for r in consultas.lecturas_entre(con, DISP, t0, t1)]
-    return csvexport.respuesta(f"evento_{evento_id}_lecturas.csv", csvexport.COLUMNAS_LECTURAS, filas)
+    filas = [csvexport.fila_lectura(DISP, *r[:5]) for r in consultas.lecturas_entre(con, DISP, t0, t1)]
+    return csvexport.respuesta(f"sismografo_evento_{evento_id}_lecturas.csv", csvexport.COLUMNAS_LECTURAS, filas)
