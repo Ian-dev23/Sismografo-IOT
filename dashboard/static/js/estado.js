@@ -38,6 +38,15 @@
     partes.forEach((p) => { const s = document.createElement('span'); s.className = 'seg'; s.textContent = p; el.append(s); });
   }
 
+  // Detalle del banner: los datos cortos en segmentos y los avisos largos en su propia línea.
+  function detalleBanner(el, partes, notas) {
+    const clave = partes.concat(['|'], notas).join('\u0001');
+    if (el.dataset.clave === clave) return;
+    segmentos(el, partes);
+    el.dataset.clave = clave;
+    notas.forEach((n) => { const s = document.createElement('span'); s.className = 'banner-nota'; s.textContent = n; el.append(s); });
+  }
+
   // ---------------------------------------------------------------- barra superior
   function pintarEquipo(d) {
     const chip = $('chip-equipo'), e = d.equipo;
@@ -79,10 +88,11 @@
     b.querySelectorAll('[data-icono-nivel]').forEach((el) => { el.hidden = el.dataset.iconoNivel !== claveIcono; });
 
     let titulo, detalle = [mmss(a.segundos), 'Pico ' + fmt.format(a.pico_max_g) + '\u00a0g', 'Modo ' + modo];
+    const notas = [];
     if (a.estado === 'pendiente') {
       titulo = a.escalada ? 'ALARMA SIN ATENDER: NIVEL ' + nt(a.nivel) : 'ALARMA DE NIVEL ' + nt(a.nivel);
-      if (!a.en_curso) detalle.push('El temblor terminó: la alarma sigue hasta que se confirme');
-      if (a.pendientes > 1) detalle.push(a.pendientes + ' alarmas sin confirmar');
+      if (!a.en_curso) notas.push('El temblor terminó. La alarma sigue activa hasta que se confirme.');
+      if (a.pendientes > 1) notas.push('Hay ' + a.pendientes + ' alarmas sin confirmar.');
     } else if (a.estado === 'confirmada') {
       titulo = 'ALARMA CONFIRMADA: NIVEL ' + nt(a.nivel);
       detalle = ['Evento en curso'].concat(detalle);
@@ -90,7 +100,7 @@
       titulo = 'Evento de nivel ' + nt(a.nivel) + ' registrado en silencio';
     }
     texto($('banner-titulo'), titulo);
-    segmentos($('banner-detalle'), detalle);
+    detalleBanner($('banner-detalle'), detalle, notas);
     $('btn-confirmar').disabled = a.estado !== 'pendiente';
     $('btn-confirmar').hidden = a.estado !== 'pendiente';
   }
