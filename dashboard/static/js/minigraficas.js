@@ -13,12 +13,12 @@
     g.clearRect(0, 0, W, H);
     const picos = datos.picos;
     if (!picos.length) return;
-    const color = datos.replica ? '#6B7380' : css('--' + (CLAVE[datos.nivel] || 'reposo') + '-linea');
+    const color = datos.replica ? css('--grafica-sin-datos') : css('--' + (CLAVE[datos.nivel] || 'reposo') + '-linea');
     const ymax = Math.max(0.2, ...picos, umbrales ? umbrales.leve * 1.2 : 0);
     const x = (i) => 2 + (picos.length === 1 ? (W - 4) / 2 : i / (picos.length - 1) * (W - 4));
     const y = (v) => H - 3 - Math.min(v, ymax) / ymax * (H - 6);
     if (umbrales) {            // línea del umbral leve: lo que no la supera no es temblor
-      g.strokeStyle = '#B8BEC9'; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.strokeStyle = css('--grafica-rejilla-fuerte'); g.lineWidth = 1; g.setLineDash([3, 3]);
       g.beginPath(); g.moveTo(0, y(umbrales.leve)); g.lineTo(W, y(umbrales.leve)); g.stroke(); g.setLineDash([]);
     }
     g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 1.8; g.beginPath();

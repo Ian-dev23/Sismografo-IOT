@@ -3,6 +3,8 @@
    - Réplica: un golpe corto o pequeño que NO los cumple (evento "descartado").
    Cada aviso sale como mensaje emergente dentro del dashboard, queda en el panel de
    notificaciones y, si se activó, también como aviso de Windows (Notification API).
+   Lo que ya anuncia el banner de alarma (inicio, subida de nivel y SIN ATENDER de una alarma sonora) no sale
+   además como mensaje emergente: queda en el panel y en Windows, pero no se repite en pantalla (auditoría A3).
    Todo texto que viene del servidor se inserta con textContent. */
 (function () {
   'use strict';
@@ -20,27 +22,28 @@
   function guardar(n) { try { sessionStorage.setItem(CLAVE, String(n)); } catch (e) { /* se ignora */ } }
 
   function describir(it) {
-    const g = fmt.format(it.pico_g) + ' g';
-    const dur = it.duracion_s !== null ? String(it.duracion_s).replace('.', ',') + ' s' : '';
+    const g = fmt.format(it.pico_g) + '\u00a0g';
+    const dur = it.duracion_s !== null ? String(it.duracion_s).replace('.', ',') + '\u00a0s' : '';
     switch (it.tipo) {
       case 'descartado':
-        return { nivel: it.nivel, titulo: 'Réplica detectada', detalle: 'Golpe corto o pequeño que no llegó a temblor · pico ' + g + ' · ' + hora(it.ts), fija: false, windows: true };
+        // Una réplica no es un temblor: va en neutro, no con el color de un nivel.
+        return { nivel: 'INFO', icono: 'information-circle', titulo: 'Réplica detectada', detalle: 'Golpe corto o pequeño que no llegó a temblor. Pico de ' + g + '.', fija: false, windows: true };
       case 'inicio':
-        return { nivel: it.nivel, titulo: 'Temblor detectado · ' + nt(it.nivel),
-          detalle: 'Pico ' + g + ' · ' + hora(it.ts) + (it.sonora ? '' : ' · registrado en silencio (modo noche)'),
-          fija: it.nivel === 'FUERTE' && it.sonora, windows: true };
+        return { nivel: it.nivel, titulo: 'Temblor detectado: nivel ' + nt(it.nivel),
+          detalle: 'Pico de ' + g + '.' + (it.sonora ? '' : ' Registrado en silencio (modo noche).'),
+          fija: it.nivel === 'FUERTE' && it.sonora, windows: true, enBanner: it.sonora };
       case 'cambio_nivel':
-        return { nivel: it.nivel, titulo: 'El temblor sube a ' + nt(it.nivel), detalle: 'Pico ' + g + ' · ' + hora(it.ts),
-          fija: it.nivel === 'FUERTE' && it.sonora, windows: true };
+        return { nivel: it.nivel, titulo: 'El temblor sube a ' + nt(it.nivel), detalle: 'Pico de ' + g + '.',
+          fija: it.nivel === 'FUERTE' && it.sonora, windows: true, enBanner: it.sonora };
       case 'escalamiento':
-        return { nivel: 'FUERTE', titulo: 'SIN ATENDER · ALARMA ' + nt(it.nivel), detalle: 'Nadie confirmó la alarma a tiempo · ' + hora(it.ts), fija: true, windows: true };
+        return { nivel: 'FUERTE', titulo: 'Alarma sin atender: nivel ' + nt(it.nivel), detalle: 'Nadie confirmó la alarma a tiempo.', fija: true, windows: true, enBanner: true };
       case 'confirmacion':
         return { nivel: 'INFO', titulo: 'Alarma confirmada',
-          detalle: 'Por ' + (it.origen === 'boton' ? 'el botón físico' : 'el panel web') + (it.respuesta_s !== null ? ' · en ' + String(it.respuesta_s).replace('.', ',') + ' s' : '') + ' · ' + hora(it.ts),
+          detalle: 'Por ' + (it.origen === 'boton' ? 'el botón físico' : 'el panel web') + (it.respuesta_s !== null ? ', en ' + String(it.respuesta_s).replace('.', ',') + '\u00a0s' : '') + '.',
           fija: false, windows: false, quitaFijas: true };
       case 'fin':
-        return { nivel: 'INFO', titulo: 'Temblor terminado',
-          detalle: nt(it.nivel) + ' · ' + dur + ' · máx. ' + g + (it.sonora && !it.confirmada ? ' · la alarma sigue activa hasta confirmarla' : ''),
+        return { nivel: it.sonora && !it.confirmada ? it.nivel : 'INFO', titulo: 'Temblor terminado',
+          detalle: 'Nivel ' + nt(it.nivel) + ' durante ' + dur + ', pico de ' + g + '.' + (it.sonora && !it.confirmada ? ' La alarma sigue activa hasta confirmarla.' : ''),
           fija: false, windows: false };
       default:
         return null;
@@ -50,6 +53,15 @@
   function icono(nombre) {
     const origen = document.querySelector('#catalogo-iconos [data-ic="' + nombre + '"]');
     return origen ? origen.firstElementChild.cloneNode(true) : document.createTextNode('');
+  }
+
+  // Cabecera de un aviso: título a la izquierda y hora a la derecha.
+  function cabecera(n) {
+    const cab = document.createElement('div'); cab.className = 'aviso-cab';
+    const t = document.createElement('strong'); t.textContent = n.titulo;
+    const h = document.createElement('span'); h.className = 'hora'; h.textContent = n.hora;
+    cab.append(t, h);
+    return cab;
   }
 
   function pintarFeed() {
@@ -63,12 +75,8 @@
     feed.slice(0, 40).forEach((n) => {
       const li = document.createElement('li');
       li.className = 'n-' + n.nivel + (n.leida ? '' : ' nueva');
-      const h = document.createElement('span'); h.className = 'hora'; h.textContent = n.hora;
-      const c = document.createElement('span');
-      const t = document.createElement('strong'); t.textContent = n.titulo;
       const d = document.createElement('small'); d.textContent = n.detalle;
-      c.append(t, document.createElement('br'), d);
-      li.append(h, c); ul.append(li);
+      li.append(cabecera(n), d); ul.append(li);
     });
     const cont = $('contador');
     cont.hidden = sinLeer === 0;
@@ -79,11 +87,10 @@
     const el = document.createElement('div');
     el.className = 'toast t-' + n.nivel + (n.fija ? ' fija' : '');
     el.setAttribute('role', 'alert');
-    const ic = icono(ICONO[n.nivel] || 'information-circle');
+    const ic = icono(n.icono || ICONO[n.nivel] || 'information-circle');
     const cuerpo = document.createElement('div');
-    const t = document.createElement('strong'); t.textContent = n.titulo;
     const d = document.createElement('small'); d.textContent = n.detalle;
-    cuerpo.append(t, d);
+    cuerpo.append(cabecera(n), d);
     const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
     x.append(icono('x-mark')); x.addEventListener('click', () => el.remove());
     el.append(ic, cuerpo, x);
@@ -108,7 +115,7 @@
       feed.unshift(n);
       if (!historial) {
         sinLeer++;
-        emergente(n);
+        if (!n.enBanner) emergente(n);
         if (n.windows) aviso_windows(n);
         if (n.quitaFijas) document.querySelectorAll('.toast.fija').forEach((e) => e.remove());   // la alarma ya se apagó
       }

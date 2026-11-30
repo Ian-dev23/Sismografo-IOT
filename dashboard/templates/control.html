@@ -2,9 +2,9 @@
 {% block titulo %}Control{% endblock %}
 {% block contenido %}
 {# P5 Control remoto: cada comando muestra "Enviado…" hasta que el equipo responde y luego "Aplicado ✔ hh:mm". #}
-<h1>{{ icono('adjustments-horizontal') }}Control del dispositivo</h1>
+<h1>Control del dispositivo</h1>
 {% if not cfg %}
-<section class="tarjeta aviso-fuerte">
+<section class="tarjeta aviso-importante">
   <h2>{{ icono('exclamation-triangle') }}Este equipo todavía no está registrado</h2>
   <p>La base de datos no tiene la configuración del equipo <strong>{{ DISPOSITIVO }}</strong>. Casi siempre significa que el
      <code>DISPOSITIVO_ID</code> del archivo <code>.env</code> cambió después de instalar la base.</p>
@@ -26,7 +26,7 @@
     <p class="error" id="c-error" hidden>{{ icono('exclamation-circle') }}<span></span></p>
     <p><button class="btn btn-primario controles" id="c-guardar" type="submit">Guardar y enviar</button> <strong id="c-fb" aria-live="polite"></strong></p>
     <p class="sub">Un evento es leve, medio o fuerte según su pico. Debe cumplirse leve &lt; medio &lt; fuerte.
-      {% if vigentes.leve is defined %}Vigentes según el equipo: {{ vigentes.leve|g }} / {{ vigentes.moderado|g }} / {{ vigentes.fuerte|g }} g.{% endif %}</p>
+      {% if vigentes.leve is defined %}Vigentes según el equipo: {{ vigentes.leve|g }} / {{ vigentes.moderado|g }} / {{ vigentes.fuerte|g }}&nbsp;g.{% endif %}</p>
   </form>
 </section>
 
@@ -54,7 +54,7 @@
     <tbody id="lista-comandos">
     {% for c in comandos %}
       <tr><td>{{ c.ts_envio|hora }}</td><td>{{ c.cmd }}</td><td>{{ c.usuario }}</td>
-          <td>{{ {'aplicado': 'Aplicado ✔', 'enviado': 'Enviado…', 'rechazado': 'Rechazado', 'sin_respuesta': 'Sin respuesta'}[c.estado] }}</td></tr>
+          <td>{{ {'aplicado': 'Aplicado', 'enviado': 'Enviado…', 'rechazado': 'Rechazado', 'sin_respuesta': 'Sin respuesta'}[c.estado] }}</td></tr>
     {% else %}<tr><td colspan="4">Aún no se han enviado comandos.</td></tr>{% endfor %}
     </tbody>
   </table>

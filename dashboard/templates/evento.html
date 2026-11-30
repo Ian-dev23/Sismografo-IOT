@@ -1,19 +1,31 @@
 {% extends "base.html" %}
-{% from "_macros.html" import etiqueta %}
+{% from "_macros.html" import etiqueta, quien_bloque %}
 {% block titulo %}Evento {{ ev.id }}{% endblock %}
 {% block contenido %}
 {# P3 Detalle de evento: datos, gráfica del intervalo y línea de tiempo (bitácora que no se puede borrar). #}
 <p><a class="btn btn-secundario" href="{{ url_for('vistas.historial') }}">{{ icono('arrow-left') }}Historial</a></p>
-<h1>{% if ev.descartado %}Réplica{% else %}Evento{% endif %} #{{ ev.id }} · {{ etiqueta(ev.nivel, ev.descartado) }}</h1>
+<h1>{% if ev.descartado %}Réplica{% else %}Evento{% endif %} #{{ ev.id }} {{ etiqueta(ev.nivel, ev.descartado) }}</h1>
 
 <section class="tarjeta">
-  <ul class="datos">
-    <li><strong>Inicio:</strong> {{ ev.inicio|fecha_hora }}</li>
-    <li><strong>Fin:</strong> {{ ev.fin|fecha_hora if ev.fin else 'en curso' }}</li>
-    <li><strong>Pico:</strong> {{ ev.pico_max_g|g }} g · <strong>RMS máx.:</strong> {{ ev.rms_max_g|g }} g · <strong>Duración:</strong> {{ ev.duracion_s|seg }}</li>
-    <li><strong>Modo:</strong> {{ ev.modo }} · <strong>Sonora:</strong> {{ 'sí' if ev.sonora else 'no' }}{% if ev.escalado %} · <strong>SIN ATENDER:</strong> escaló{% endif %}</li>
-    {% if not ev.descartado %}<li><strong>Confirmación:</strong> {% if ev.confirmado_por %}{{ ev.confirmado_por|quien }} · {{ ev.confirmado_en|fecha_hora }}{% if ev.respuesta_s is not none %} · respondió en {{ ev.respuesta_s|seg }}{% endif %}{% elif ev.sonora %}SIN CONFIRMAR{% else %}no aplica (registrado en silencio){% endif %}</li>{% endif %}
-  </ul>
+  <dl class="ficha">
+    <div class="destacado"><dt>Pico</dt><dd>{{ ev.pico_max_g|g }}&nbsp;g</dd></div>
+    <div><dt>RMS máx.</dt><dd>{{ ev.rms_max_g|g }}&nbsp;g</dd></div>
+    <div><dt>Duración</dt><dd>{{ ev.duracion_s|seg }}</dd></div>
+    <div><dt>Inicio</dt><dd>{{ ev.inicio|fecha_hora }}</dd></div>
+    <div><dt>Fin</dt><dd>{{ ev.fin|fecha_hora if ev.fin else 'en curso' }}</dd></div>
+    <div><dt>Modo</dt><dd>{{ ev.modo }}</dd></div>
+    <div><dt>Sonora</dt><dd>{{ 'sí' if ev.sonora else 'no' }}</dd></div>
+    {% if not ev.descartado %}
+    {% if ev.sonora %}
+    <div><dt>Atención</dt><dd>{% if ev.escalado %}<span class="etiqueta nivel-fuerte">Sin atender</span>{% elif ev.confirmado_por %}A tiempo{% else %}—{% endif %}</dd></div>
+    <div><dt>Confirmación</dt><dd>{% if ev.confirmado_por %}{{ quien_bloque(ev.confirmado_por) }}{% else %}<span class="etiqueta nivel-moderado">Sin confirmar</span>{% endif %}</dd></div>
+    <div><dt>Confirmada el</dt><dd>{{ ev.confirmado_en|fecha_hora if ev.confirmado_por else '—' }}</dd></div>
+    <div><dt>Respuesta</dt><dd>{{ ev.respuesta_s|seg if ev.confirmado_por and ev.respuesta_s is not none else '—' }}</dd></div>
+    {% else %}
+    <div class="ancho"><dt>Confirmación</dt><dd>No aplica: registrado en silencio</dd></div>
+    {% endif %}
+    {% endif %}
+  </dl>
   {% if ev.descartado %}<p class="sub">Una réplica es un golpe corto o pequeño que no cumplió los parámetros de un temblor (umbral y duración mínima), por eso no activó alarma.</p>{% endif %}
 </section>
 
@@ -24,17 +36,17 @@
 </section>
 
 <section class="tarjeta">
-  <h2>{{ icono('clipboard-document-list') }}Línea de tiempo <small>(bitácora: no se puede modificar ni borrar)</small></h2>
+  <h2>Línea de tiempo <small>(bitácora: no se puede modificar ni borrar)</small></h2>
   <ol class="linea">
   {% for m in linea %}
     <li><span class="hora">{{ m.ts|hora }}</span>
       <span>{% set d = m.datos %}
-      {% if m.tipo == 'inicio' %}<strong>Inicio</strong> · nivel {{ d.nivel|nivel_txt }}
-      {% elif m.tipo == 'cambio_nivel' %}<strong>Cambio de nivel</strong> a {{ d.nivel|nivel_txt }} · pico {{ (d.pico_max_g)|g }} g
-      {% elif m.tipo == 'confirmacion' %}<strong>Confirmación</strong> · origen: {{ 'botón físico' if d.origen == 'boton' else 'panel web' }}{% if d.respuesta_s is not none %} · en {{ d.respuesta_s|seg }}{% endif %}
-      {% elif m.tipo == 'escalamiento' %}<strong>SIN ATENDER</strong> · nadie confirmó a tiempo
-      {% elif m.tipo == 'fin' %}<strong>Fin</strong> · duración {{ d.duracion_s|seg }} · pico {{ (d.pico_max_g)|g }} g
-      {% else %}<strong>Réplica</strong> · golpe corto o pequeño · pico {{ (d.pico_max_g)|g }} g{% endif %}</span></li>
+      {% if m.tipo == 'inicio' %}<strong>Inicio</strong> <span class="det">en nivel {{ d.nivel|nivel_txt }}</span>
+      {% elif m.tipo == 'cambio_nivel' %}<strong>Cambio de nivel</strong> <span class="det">a {{ d.nivel|nivel_txt }}, con pico de {{ (d.pico_max_g)|g }}&nbsp;g</span>
+      {% elif m.tipo == 'confirmacion' %}<strong>Confirmación</strong> <span class="det">desde el {{ 'botón físico' if d.origen == 'boton' else 'panel web' }}{% if d.respuesta_s is not none %}, en {{ d.respuesta_s|seg }}{% endif %}</span>
+      {% elif m.tipo == 'escalamiento' %}<strong>Sin atender</strong> <span class="det">nadie confirmó a tiempo</span>
+      {% elif m.tipo == 'fin' %}<strong>Fin</strong> <span class="det">duró {{ d.duracion_s|seg }}, pico de {{ (d.pico_max_g)|g }}&nbsp;g</span>
+      {% else %}<strong>Réplica</strong> <span class="det">golpe corto o pequeño, pico de {{ (d.pico_max_g)|g }}&nbsp;g</span>{% endif %}</span></li>
   {% else %}<li>Sin mensajes registrados.</li>{% endfor %}
   </ol>
 </section>

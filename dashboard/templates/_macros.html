@@ -6,3 +6,14 @@
     <span class="etiqueta nivel-{{ nivel|lower }}">{{ icono(ICONO_NIVEL[nivel]) }}{{ nivel|nivel_txt }}</span>
   {%- endif -%}
 {%- endmacro %}
+
+{# Quién confirmó: el nombre en una línea y, debajo y más pequeño, desde dónde y en cuánto tiempo.
+   "admin (panel web)" -> "admin" / "panel web, en 108,5 s". Así nunca se parte a mitad de línea. #}
+{% macro quien_bloque(por, respuesta=none) -%}
+  {%- set q = por|quien -%}
+  {%- if ' (' in q -%}
+    <span class="dato-bloque">{{ q.split(' (')[0] }}</span><small class="sub-dato">{{ q.split(' (')[1][:-1] }}{% if respuesta is not none %}, en {{ respuesta|seg }}{% endif %}</small>
+  {%- else -%}
+    <span class="dato-bloque">{{ q }}</span>{% if respuesta is not none %}<small class="sub-dato">en {{ respuesta|seg }}</small>{% endif %}
+  {%- endif -%}
+{%- endmacro %}

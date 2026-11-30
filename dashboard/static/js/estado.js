@@ -27,6 +27,17 @@
     return por.replace(/^web:/, '') + ' (panel web)';
   }
 
+  // Varios datos en una línea: cada uno en su segmento, separados por una línea fina (no con "·").
+  // Solo se reconstruye si cambió, para que los lectores de pantalla no lo repitan cada segundo.
+  function segmentos(el, partes) {
+    const clave = partes.join('\u0001');
+    if (el.dataset.clave === clave) return;
+    el.dataset.clave = clave;
+    el.classList.add('segs');
+    el.textContent = '';
+    partes.forEach((p) => { const s = document.createElement('span'); s.className = 'seg'; s.textContent = p; el.append(s); });
+  }
+
   // ---------------------------------------------------------------- barra superior
   function pintarEquipo(d) {
     const chip = $('chip-equipo'), e = d.equipo;
@@ -38,14 +49,13 @@
       : e.estado === 'SIN_CONEXION' ? 'SIN CONEXIÓN desde ' + hhmm(e.desde)
       : 'SIN DATOS' + (e.desde ? ' desde ' + hhmm(e.desde) : ''));
     const partes = [d.dispositivo];
-    if (e.rssi_dbm !== null) partes.push('RSSI ' + e.rssi_dbm + ' dBm');
-    if (e.actualizado_hace_s !== null) partes.push('actualizado hace ' + e.actualizado_hace_s + ' s');
-    $('chip-equipo-detalle').textContent = partes.join(' · ');
+    if (e.actualizado_hace_s !== null) partes.push('hace ' + e.actualizado_hace_s + '\u00a0s');
+    segmentos($('chip-equipo-detalle'), partes);
 
     const noche = d.modo === 'noche';
     $('chip-modo-icono-sol').hidden = noche;
     $('chip-modo-icono-luna').hidden = !noche;
-    $('chip-modo-texto').textContent = 'Modo ' + (noche ? 'NOCHE' : 'NORMAL') + ' · ' + (d.armado ? 'ARMADO' : 'DESARMADO');
+    segmentos($('chip-modo-texto'), ['Modo ' + (noche ? 'noche' : 'normal'), d.armado ? 'Armado' : 'DESARMADO']);
   }
 
   function servidorCaido() {
@@ -65,21 +75,22 @@
     b.hidden = false;
     b.className = 'banner ' + (a.estado === 'confirmada' ? 'banner-confirmada' : a.estado === 'silencio' ? 'banner-silencio' : 'banner-' + nivel);
     if (a.estado === 'pendiente' && a.escalada) b.classList.add('sin-atender');
-    b.querySelectorAll('[data-icono-nivel]').forEach((el) => { el.hidden = el.dataset.iconoNivel !== a.nivel; });
+    const claveIcono = a.estado === 'confirmada' ? 'CONFIRMADA' : a.estado === 'silencio' ? 'SILENCIO' : a.nivel;
+    b.querySelectorAll('[data-icono-nivel]').forEach((el) => { el.hidden = el.dataset.iconoNivel !== claveIcono; });
 
-    let titulo, detalle = mmss(a.segundos) + ' · Pico ' + fmt.format(a.pico_max_g) + ' g · Modo ' + modo;
+    let titulo, detalle = [mmss(a.segundos), 'Pico ' + fmt.format(a.pico_max_g) + '\u00a0g', 'Modo ' + modo];
     if (a.estado === 'pendiente') {
-      titulo = (a.escalada ? 'SIN ATENDER · ALARMA ' : 'ALARMA ') + nt(a.nivel);
-      if (!a.en_curso) detalle += ' · el temblor terminó: la alarma sigue hasta que se confirme';
-      if (a.pendientes > 1) detalle += ' · ' + a.pendientes + ' alarmas sin confirmar';
+      titulo = a.escalada ? 'ALARMA SIN ATENDER: NIVEL ' + nt(a.nivel) : 'ALARMA DE NIVEL ' + nt(a.nivel);
+      if (!a.en_curso) detalle.push('El temblor terminó: la alarma sigue hasta que se confirme');
+      if (a.pendientes > 1) detalle.push(a.pendientes + ' alarmas sin confirmar');
     } else if (a.estado === 'confirmada') {
-      titulo = 'CONFIRMADA · ' + nt(a.nivel);
-      detalle = 'Evento en curso · ' + detalle;
+      titulo = 'ALARMA CONFIRMADA: NIVEL ' + nt(a.nivel);
+      detalle = ['Evento en curso'].concat(detalle);
     } else {
-      titulo = 'Evento ' + nt(a.nivel) + ' registrado en silencio';
+      titulo = 'Evento de nivel ' + nt(a.nivel) + ' registrado en silencio';
     }
     texto($('banner-titulo'), titulo);
-    texto($('banner-detalle'), detalle);
+    segmentos($('banner-detalle'), detalle);
     $('btn-confirmar').disabled = a.estado !== 'pendiente';
     $('btn-confirmar').hidden = a.estado !== 'pendiente';
   }
@@ -104,7 +115,7 @@
       const r = await fetch('/api/comando/' + id, { credentials: 'same-origin' });
       if (!r.ok) continue;
       const c = await r.json();
-      if (c.estado === 'aplicado') return alCambiar('Aplicado ✔ ' + hhmm(c.ts_ack), true);
+      if (c.estado === 'aplicado') return alCambiar('Aplicado a las ' + hhmm(c.ts_ack), true);
       if (c.estado === 'rechazado') return alCambiar('El equipo rechazó el comando', true);
       if (c.estado === 'sin_respuesta') return alCambiar('Sin respuesta del equipo', true);
     }
@@ -138,6 +149,6 @@
     }
   }
 
-  window.Sismo = Object.assign(window.Sismo || {}, { csrf, enviarComando, seguirComando, ordenar, hhmm, fmt, quien });
+  window.Sismo = Object.assign(window.Sismo || {}, { csrf, enviarComando, seguirComando, ordenar, hhmm, fmt, quien, segmentos });
   document.addEventListener('DOMContentLoaded', () => { enlazarBanner(); consultar(); setInterval(consultar, 1000); });
 })();

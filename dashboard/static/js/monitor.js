@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const hora = (iso) => (iso ? iso.slice(11, 19) : '—');
-  const seg = (s) => (s === null || s === undefined ? '—' : String(Number(s).toFixed(1)).replace('.', ',') + ' s');
+  const seg = (s) => (s === null || s === undefined ? '—' : String(Number(s).toFixed(1)).replace('.', ',') + '\u00a0s');
   const quien = (p) => (window.Sismo ? window.Sismo.quien(p) : p) || '—';
   const nt = (n) => (n === 'MODERADO' ? 'MEDIO' : n);     // nombre que se muestra del nivel
   const CLAVE = { LEVE: 'leve', MODERADO: 'moderado', FUERTE: 'fuerte' };
@@ -19,6 +19,38 @@
     return o ? o.firstElementChild.cloneNode(true) : document.createTextNode('');
   }
 
+  // Ficha rótulo/valor: cada dato en su sitio en vez de una línea con todo pegado.
+  function ficha(filas) {
+    const dl = document.createElement('dl'); dl.className = 'ficha';
+    filas.forEach(([rotulo, valor, clase]) => {
+      const g = document.createElement('div'); if (clase) g.className = clase;
+      const dt = document.createElement('dt'); dt.textContent = rotulo;
+      const dd = document.createElement('dd');
+      if (typeof valor === 'string') dd.textContent = valor; else dd.append(valor);
+      g.append(dt, dd); dl.append(g);
+    });
+    return dl;
+  }
+
+  // "admin (panel web)" -> "admin" y debajo, más pequeño, "panel web".
+  function quienNodo(p) {
+    const t = quien(p), m = t.match(/^(.+) \((.+)\)$/);
+    const f = document.createDocumentFragment();
+    if (!m) { f.append(t); return f; }
+    const s = document.createElement('small'); s.className = 'sub-dato'; s.textContent = m[2];
+    f.append(m[1], s);
+    return f;
+  }
+
+  function etiquetaNivel(nivel) {
+    const s = document.createElement('span');
+    s.className = 'etiqueta nivel-' + CLAVE[nivel];
+    s.append(icono(ICONO[nivel]), document.createTextNode(nt(nivel)));
+    return s;
+  }
+
+  let fichaPrevia = '';
+
   // ---------------------------------------------------------------- intensidad actual
   function marcas(u) {
     const pista = $('pista');
@@ -26,7 +58,9 @@
     [['leve', u.leve], ['moderado', u.moderado], ['fuerte', u.fuerte]].forEach(([n, v]) => {
       const m = document.createElement('div'); m.className = 'marca';
       m.style.left = Math.min(100, v / 0.5 * 100) + '%';
-      const s = document.createElement('span'); s.textContent = ({ leve: 'lev', moderado: 'med', fuerte: 'fue' })[n] + ' ' + String(v).replace('.', ',');
+      const s = document.createElement('span');
+      const valor = document.createElement('b'); valor.textContent = String(v).replace('.', ',');
+      s.append(valor, document.createTextNode(({ leve: 'leve', moderado: 'medio', fuerte: 'fuerte' })[n]));
       m.append(s); pista.append(m);
     });
   }
@@ -35,7 +69,8 @@
     const l = d.lectura, enLinea = d.equipo.estado === 'EN_LINEA';
     const eti = $('eti-actual');
     if (!l || !enLinea) {
-      $('val-actual').textContent = l ? fmt.format(l.pico_g) + ' g' : '— g';
+      $('val-num').textContent = l ? fmt.format(l.pico_g) : '—';
+      $('val-actual').classList.add('sin-valor');
       eti.className = 'etiqueta nivel-sin-conexion';
       eti.textContent = '';
       eti.append(icono('signal-slash'), document.createTextNode(d.equipo.estado === 'SIN_CONEXION' ? 'SIN CONEXIÓN' : 'SIN DATOS'));
@@ -44,7 +79,8 @@
     }
     const pico = l.pico_g;
     const nivel = umbrales ? (pico >= umbrales.fuerte ? 'FUERTE' : pico >= umbrales.moderado ? 'MODERADO' : pico >= umbrales.leve ? 'LEVE' : 'REPOSO') : 'REPOSO';
-    $('val-actual').textContent = fmt.format(pico) + ' g';
+    $('val-num').textContent = fmt.format(pico);
+    $('val-actual').classList.remove('sin-valor');
     eti.className = 'etiqueta nivel-' + (CLAVE[nivel] || 'reposo');
     eti.textContent = '';
     eti.append(icono(ICONO[nivel]), document.createTextNode(nt(nivel)));
@@ -54,11 +90,10 @@
 
   function alarma(d) {
     const a = d.alarma;
-    $('est-modo').textContent = 'Modo ' + (d.modo === 'noche' ? 'NOCHE' : 'NORMAL') + ' · ' + (d.armado ? 'ARMADO' : 'DESARMADO');
     if (!a) { $('est-alarma').textContent = 'Sin alarma activa.'; return; }
     $('est-alarma').textContent = a.estado === 'pendiente'
-      ? (a.escalada ? 'SIN ATENDER · ' : 'Pendiente de confirmar · ') + nt(a.nivel) + (a.pendientes > 1 ? ' (' + a.pendientes + ' alarmas)' : '')
-      : a.estado === 'confirmada' ? 'Confirmada · evento en curso' : 'Evento ' + nt(a.nivel) + ' registrado en silencio';
+      ? (a.escalada ? 'Sin atender: nivel ' : 'Pendiente de confirmar: nivel ') + nt(a.nivel) + (a.pendientes > 1 ? ' (' + a.pendientes + ' alarmas)' : '')
+      : a.estado === 'confirmada' ? 'Confirmada, el evento sigue en curso' : 'Evento de nivel ' + nt(a.nivel) + ' registrado en silencio';
   }
 
   document.addEventListener('sismo:estado', (e) => { intensidad(e.detail); alarma(e.detail); });
@@ -94,8 +129,7 @@
       if (!d.eventos.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.textContent = 'Aún no hay eventos. Provoque una vibración controlada.'; tr.append(td); tb.append(tr); }
       d.eventos.forEach((e) => {
         const tr = document.createElement('tr');
-        const celdas = [hora(e.inicio), null, fmt.format(e.pico_max_g) + ' g', e.en_curso ? 'en curso' : seg(e.duracion_s), 'mini',
-          e.replica ? '—' : e.confirmado_por ? quien(e.confirmado_por) + (e.respuesta_s !== null ? ' · ' + seg(e.respuesta_s) : '') : e.sonora ? 'SIN CONFIRMAR' : 'registrado en silencio'];
+        const celdas = [hora(e.inicio), null, fmt.format(e.pico_max_g) + '\u00a0g', e.en_curso ? 'en curso' : seg(e.duracion_s), 'mini', 'confirmacion'];
         celdas.forEach((c, i) => {
           const td = document.createElement('td');
           if (c === 'mini') {
@@ -106,17 +140,40 @@
             s.className = 'etiqueta nivel-' + (e.replica ? 'sin-conexion' : CLAVE[e.nivel]);
             s.append(icono(e.replica ? 'information-circle' : ICONO[e.nivel]), document.createTextNode(e.replica ? 'Réplica' : nt(e.nivel)));
             td.append(s);
-          } else { td.textContent = c; }
+          } else if (c === 'confirmacion') {
+            // Quién confirmó y, debajo, en cuánto tiempo; o una etiqueta si sigue sin confirmar.
+            if (e.replica) td.textContent = '—';
+            else if (e.confirmado_por) {
+              td.append(quienNodo(e.confirmado_por));
+              if (e.respuesta_s !== null) { const s = document.createElement('small'); s.className = 'sub-dato'; s.textContent = 'en ' + seg(e.respuesta_s); td.append(s); }
+            } else if (e.sonora) { const s = document.createElement('span'); s.className = 'etiqueta nivel-moderado'; s.textContent = 'Sin confirmar'; td.append(s); }
+            else td.textContent = 'registrado en silencio';
+          } else { td.textContent = c; if (i === 2) td.className = 'pico'; }
           tr.append(td);
         });
-        const a = document.createElement('a'); a.href = '/evento/' + e.id; a.textContent = '›'; a.setAttribute('aria-label', 'Ver detalle');
+        const a = document.createElement('a'); a.href = '/evento/' + e.id; a.className = 'ir-detalle'; a.append(icono('chevron-right')); a.setAttribute('aria-label', 'Ver detalle del evento');
         const tdA = document.createElement('td'); tdA.append(a); tr.append(tdA);
         tb.append(tr);
       });
       if (window.MiniGraficas) window.MiniGraficas.cargar();
       const u = d.ultimo;
-      $('ult-max').textContent = u ? nt(u.nivel) + ' · ' + fmt.format(u.pico_max_g) + ' g · ' + (u.en_curso ? 'en curso' : seg(u.duracion_s)) + ' · ' + hora(u.inicio)
-        + (u.confirmado_por ? ' · confirmada por ' + quien(u.confirmado_por) + (u.respuesta_s !== null ? ' en ' + seg(u.respuesta_s) : '') : '') : 'Aún no hay eventos.';
+      const clave = JSON.stringify(u || null);
+      if (clave !== fichaPrevia) {           // se reconstruye solo si cambió
+        fichaPrevia = clave;
+        const caja = $('ult-max'); caja.textContent = '';
+        if (!u) {
+          const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Aún no hay eventos.'; caja.append(p);
+        } else {
+          caja.append(ficha([
+            ['Nivel', etiquetaNivel(u.nivel)],
+            ['Pico', fmt.format(u.pico_max_g) + '\u00a0g', 'destacado'],
+            ['Duración', u.en_curso ? 'en curso' : seg(u.duracion_s)],
+            ['Hora', hora(u.inicio)],
+            ['Confirmación', u.confirmado_por ? quienNodo(u.confirmado_por) : '—'],
+            ['Respuesta', u.confirmado_por && u.respuesta_s !== null ? seg(u.respuesta_s) : '—'],
+          ]));
+        }
+      }
     } catch (e) { /* se reintenta */ }
   }
 
