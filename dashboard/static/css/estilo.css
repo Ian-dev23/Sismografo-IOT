@@ -197,8 +197,8 @@ code { font-family: var(--fuente-datos); font-size: .85em; }
 .tarjeta > h2:not(:first-child) { border-top: 1px solid var(--linea); padding-top: 1rem; margin-top: 1.25rem; }
 .tarjeta ul { margin: .25rem 0 0; padding-left: 1.25rem; }
 .tarjeta li { margin: .3rem 0; }
-.aviso-importante { background: var(--moderado-fondo); border-color: var(--moderado-linea); }
-.aviso-importante h2 { color: var(--moderado-txt); }
+.notif-importante { background: var(--moderado-fondo); border-color: var(--moderado-linea); }
+.notif-importante h2 { color: var(--moderado-txt); }
 .pie { max-width: 1280px; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--texto-3); font-size: .82rem; }
 
 label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
@@ -213,7 +213,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; curs
 html[data-tema="oscuro"] select { background-image: url("flecha-select-oscuro.svg"); }
 input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; margin-right: .05rem; }
 .error { display: flex; align-items: center; gap: .4rem; color: var(--fuerte-txt); background: var(--fuerte-fondo); padding: .5rem .75rem; border-radius: var(--radio); font-weight: 600; }
-.aviso { color: var(--texto-2); font-size: .9rem; text-align: center; }
 
 .btn {
   white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; padding: 0 1rem;
@@ -241,33 +240,64 @@ input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; margin-ri
 /* Número de avisos sin leer: dentro de la esquina del botón, con un borde del color del fondo que lo separa. */
 .contador { position: absolute; top: -8px; right: -8px; box-sizing: content-box; min-width: 16px; height: 18px; padding: 0 3px; background: var(--fuerte-banner); color: #fff; border: 2px solid var(--superficie); border-radius: 10px; font-family: var(--fuente-datos); font-size: .68rem; line-height: 18px; display: flex; align-items: center; justify-content: center; }
 .contador[hidden] { display: none; }
-/* Abajo a la izquierda: el borde derecho del sismograma es el "ahora" y no se debe tapar (auditoría A1). */
-.toasts { position: fixed; bottom: 16px; left: 16px; z-index: 50; display: flex; flex-direction: column-reverse; gap: .6rem; width: 380px; }
-.toast { display: flex; gap: .7rem; padding: .7rem .9rem; background: var(--superficie); color: var(--texto); border: 1px solid var(--linea-fuerte); border-radius: var(--radio); box-shadow: 0 6px 20px rgba(0,0,0,.25); animation: entra .25s ease-out; }
-/* Sin barra de color lateral: el nivel se ve en el color del ícono. */
-.toast > .icono { color: var(--texto-2); margin-top: .15rem; }
-.toast.t-LEVE > .icono { color: var(--leve-linea); } .toast.t-MODERADO > .icono { color: var(--moderado-linea); } .toast.t-FUERTE > .icono { color: var(--fuerte-linea); }
-.toast > div { flex: 1; }
-.toast small { display: block; color: var(--texto-2); }
-.toast button { margin-left: auto; background: none; border: 0; cursor: pointer; color: var(--texto-2); align-self: flex-start; padding: 0; min-width: 28px; min-height: 28px; }
+/* ---------- Avisos emergentes: abajo a la izquierda (el borde derecho del sismograma es el "ahora"). ----------
+   Máximo 3 a la vez; si llegan más, "+N más" abre el panel. La barrita de abajo marca el tiempo que le queda
+   (9 s) y se pausa con el mouse encima. */
+.toasts { position: fixed; bottom: 16px; left: 16px; z-index: 50; display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; width: 400px; }
+.tst { position: relative; overflow: hidden; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .15rem .6rem; align-items: start;
+  padding: .7rem .6rem .85rem .8rem; background: var(--superficie); color: var(--texto); border: 1px solid var(--linea-fuerte); border-radius: var(--radio);
+  box-shadow: 0 6px 20px rgba(0,0,0,.22); animation: entra .25s ease-out; }
+.tst > .icono { grid-row: 1 / 3; margin-top: .1rem; color: var(--texto-2); }
+.tst.t-LEVE > .icono { color: var(--leve-linea); } .tst.t-MODERADO > .icono { color: var(--moderado-linea); } .tst.t-FUERTE > .icono { color: var(--fuerte-linea); }
+.tst .linea1 { grid-column: 2; grid-row: 1; }
+.tst .hora { grid-column: 3; grid-row: 1; }
+.tst-cerrar { grid-column: 4; grid-row: 1; }
+.tst .detalle { grid-column: 2 / 5; grid-row: 2; }
+.tst-cerrar { background: none; border: 0; padding: 0; width: 24px; height: 24px; margin-top: -.15rem; cursor: pointer; color: var(--texto-2); display: inline-flex; align-items: center; justify-content: center; }
+.tst-cerrar .icono { width: 16px; height: 16px; }
+.tst .tiempo { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--texto-2); opacity: .45; transform-origin: left; animation: agotar 9s linear forwards; }
+.tst:hover .tiempo { animation-play-state: paused; }
+@keyframes agotar { to { transform: scaleX(0); } }
 @keyframes entra { from { transform: translateY(30px); opacity: 0; } }
-.panel-notif { position: fixed; top: 110px; right: 16px; z-index: 45; width: 420px; max-height: calc(100vh - 140px); overflow: auto; background: var(--superficie-2); border: 1px solid var(--linea-fuerte); border-radius: var(--radio); box-shadow: 0 8px 28px rgba(0,0,0,.3); padding: .8rem; }
+.toasts-mas { font: inherit; font-size: .8rem; font-weight: 600; padding: .3rem .8rem; border: 1px solid var(--linea-fuerte); border-radius: 999px;
+  background: var(--superficie); color: var(--texto); cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+.toasts-mas[hidden] { display: none; }
+
+/* Partes comunes de una tarjeta de aviso (panel y emergentes): etiqueta + título, hora y detalle. */
+.linea1 { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.linea1 strong { font-size: .9rem; overflow-wrap: anywhere; }
+.linea1 .etiqueta { flex: none; font-size: .7rem; padding: 0 .35rem; }
+.tst .hora, .notif .hora { font-family: var(--fuente-datos); font-size: .72rem; color: var(--texto-2); white-space: nowrap; align-self: center; }
+.detalle { display: block; color: var(--texto-2); font-size: .8rem; overflow-wrap: anywhere; }
+
+/* ---------- Panel de la campana ---------- */
+.panel-notif { position: fixed; top: 110px; right: 16px; z-index: 45; width: 420px; max-height: calc(100vh - 140px); display: flex; flex-direction: column;
+  background: var(--superficie-2); border: 1px solid var(--linea-fuerte); border-radius: var(--radio); box-shadow: 0 8px 28px rgba(0,0,0,.3); }
 .panel-notif[hidden] { display: none; }
-.panel-cab { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
-.panel-cab strong { margin-right: auto; font-size: 1rem; }
-.panel-cab .btn { min-height: 36px; padding: 0 .6rem; font-size: .85rem; }
-.lista { list-style: none; margin: .7rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
-.lista li { padding: .6rem .75rem; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); }
-.lista li small { display: block; color: var(--texto-2); margin-top: .15rem; }
-.lista li.nueva { border-color: var(--linea-fuerte); box-shadow: 0 1px 0 var(--linea-fuerte); }
-.lista li.nueva .aviso-cab strong::after { content: "Nuevo"; margin-left: .5rem; padding: 0 .35rem; font-size: .65rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sobre-tinta); background: var(--tinta); border-radius: 2px; vertical-align: .15em; }
-/* El nivel se indica con el color del título, no con una barra lateral. */
-.lista li.n-LEVE .aviso-cab strong { color: var(--leve-txt); } .lista li.n-MODERADO .aviso-cab strong { color: var(--moderado-txt); }
-.lista li.n-FUERTE .aviso-cab strong { color: var(--fuerte-txt); }
-.aviso-cab { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
-.aviso-cab .hora { flex: none; }
-.toast .hora { color: var(--texto-2); font-family: var(--fuente-datos); font-size: .72rem; }
-.lista .hora { color: var(--texto-2); font-family: var(--fuente-datos); font-size: .78rem; white-space: nowrap; }
+.panel-cab { display: flex; align-items: center; gap: .6rem; padding: .8rem .6rem .5rem .9rem; }
+.panel-cab strong { font-size: 1rem; }
+.sin-leer { margin-right: auto; font-family: var(--fuente-datos); font-size: .72rem; color: var(--texto-2); }
+.panel-cerrar { margin-left: auto; width: 32px; height: 32px; border: 0; background: none; color: var(--texto-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radio); }
+.panel-cerrar:hover { background: var(--hover); color: var(--texto); }
+.panel-filtros { display: flex; gap: .3rem; padding: 0 .9rem .7rem; border-bottom: 1px solid var(--linea); }
+.panel-filtros button { font: inherit; font-size: .78rem; font-weight: 600; padding: .25rem .7rem; border: 1px solid var(--linea-fuerte); border-radius: var(--radio); background: transparent; color: var(--texto-2); cursor: pointer; }
+.panel-filtros button.sel { background: var(--tinta); color: var(--sobre-tinta); border-color: var(--tinta); }
+.panel-cuerpo { flex: 1; min-height: 0; overflow: auto; padding: .2rem .9rem .9rem; }
+.panel-dia { font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--texto-2); margin: .8rem 0 .4rem; }
+.panel-vacio { color: var(--texto-2); font-size: .85rem; margin: 1rem 0; }
+.notif { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; padding: .6rem .75rem .6rem 1.4rem; margin-bottom: .45rem;
+  background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio); color: inherit; text-decoration: none; }
+a.notif:hover { border-color: var(--linea-fuerte); background: var(--hover); }
+.notif .detalle { grid-column: 1; }
+.notif .ir { grid-column: 2; grid-row: 2; justify-self: end; color: var(--texto-2); display: inline-flex; }
+.notif .ir .icono { width: 16px; height: 16px; }
+.punto { position: absolute; left: .55rem; top: 1rem; width: 7px; height: 7px; border-radius: 50%; background: var(--tinta); }
+.panel-pie { display: flex; justify-content: space-between; gap: .5rem; padding: .6rem .9rem; border-top: 1px solid var(--linea); }
+.enlace { font: inherit; font-size: .8rem; color: var(--texto-2); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.enlace:hover:not(:disabled) { color: var(--texto); }
+.enlace:disabled { cursor: default; text-decoration: none; }
+.panel-nota { padding: 0 .9rem .7rem; margin: 0; font-size: .78rem; }
+.panel-nota:empty { display: none; }
 .sub { color: var(--texto-2); margin: .4rem 0 0; font-size: .9rem; }
 
 /* ---------- Pantallas: monitor, historial, evento, ranking, control, equipo ---------- */
@@ -350,8 +380,8 @@ canvas.mini { width: 130px; height: 38px; display: block; }
    Regla general: los textos de datos (nombres, detalles, avisos) bajan de línea si no caben, cortando la
    palabra si hace falta; los textos de una sola línea en la barra superior se recortan con "…" y muestran
    el texto completo al pasar el mouse (title). Los elementos de rejillas y flex pueden encogerse (min-width: 0). */
-.rejilla > *, .ficha > div, .barra > *, .toast > div, .lista li, .aviso-cab strong { min-width: 0; }
-.pila, .ficha dd, .toast small, .toast strong, .lista li, .banner-texto, td { overflow-wrap: anywhere; }
+.rejilla > *, .ficha > div, .barra > *, .notif, .tst { min-width: 0; }
+.pila, .ficha dd, .banner-texto, td { overflow-wrap: anywhere; }
 .chip { min-width: 0; max-width: 34rem; }
 .chip-detalle { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usuario span { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }

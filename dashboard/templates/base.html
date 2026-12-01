@@ -79,16 +79,26 @@
     </div>
   </section>
 
-  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="toasts" id="toasts" aria-live="polite">
+    <button type="button" class="toasts-mas" id="toasts-mas" hidden></button>
+  </div>
   <aside class="panel-notif" id="panel-notif" hidden aria-label="Notificaciones">
     <div class="panel-cab">
       <strong>Notificaciones</strong>
-      <button type="button" class="btn btn-secundario" id="btn-leidas">Marcar como leídas</button>
-      <button type="button" class="btn btn-secundario" id="btn-cerrar-panel" aria-label="Cerrar">{{ icono('x-mark') }}</button>
+      <span class="sin-leer" id="sin-leer"></span>
+      <button type="button" class="panel-cerrar" id="btn-cerrar-panel" aria-label="Cerrar">{{ icono('x-mark') }}</button>
     </div>
-    <button type="button" class="btn btn-secundario btn-ancho" id="btn-windows">{{ icono('bell-alert') }}<span id="btn-windows-texto">Activar avisos de Windows</span></button>
-    <p class="sub" id="aviso-windows"></p>
-    <ul class="lista" id="feed"><li class="n-INFO"><span>Aún no hay notificaciones. Cada temblor y cada réplica aparecerá aquí al instante.</span></li></ul>
+    <div class="panel-filtros" role="group" aria-label="Filtrar notificaciones">
+      <button type="button" class="sel" data-filtro="todas">Todas</button>
+      <button type="button" data-filtro="alarmas">Alarmas</button>
+      <button type="button" data-filtro="replicas">Réplicas</button>
+    </div>
+    <div class="panel-cuerpo" id="feed"></div>
+    <div class="panel-pie">
+      <button type="button" class="enlace" id="btn-leidas">Marcar todo como leído</button>
+      <button type="button" class="enlace" id="btn-windows"><span id="btn-windows-texto">Avisos de Windows: activar</span></button>
+    </div>
+    <p class="sub panel-nota" id="aviso-windows"></p>
   </aside>
   <div id="catalogo-iconos" hidden>
     <span data-ic="bell-alert">{{ icono('bell-alert') }}</span>
