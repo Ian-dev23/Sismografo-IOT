@@ -52,17 +52,32 @@
   let fichaPrevia = '';
 
   // ---------------------------------------------------------------- intensidad actual
+  // Barra de intensidad: la escala se adapta a los umbrales configurados (antes era fija de 0 a 0,5 g y,
+  // con umbrales mayores, las tres marcas quedaban encimadas en el borde derecho).
+  let escala = 0.5;
+  const ANCHO_ETIQUETA = 64;      // px que ocupa cada etiqueta "0,05 / leve"
+
   function marcas(u) {
     const pista = $('pista');
     pista.querySelectorAll('.marca').forEach((m) => m.remove());
+    escala = Math.max(0.5, Math.ceil(u.fuerte * 1.25 * 10) / 10);
+    const ancho = pista.clientWidth || 300;
+    const ultimaX = [-Infinity, -Infinity];        // última etiqueta de cada fila
+    let dosFilas = false;
     [['leve', u.leve], ['moderado', u.moderado], ['fuerte', u.fuerte]].forEach(([n, v]) => {
-      const m = document.createElement('div'); m.className = 'marca';
-      m.style.left = Math.min(100, v / 0.5 * 100) + '%';
+      const pct = Math.min(100, v / escala * 100), x = pct / 100 * ancho;
+      // Si la etiqueta se encima con la anterior, baja a una segunda fila (con una línea guía hasta la marca).
+      const fila = x - ultimaX[0] >= ANCHO_ETIQUETA ? 0 : 1;
+      ultimaX[fila] = x;
+      dosFilas = dosFilas || fila === 1;
+      const m = document.createElement('div'); m.className = 'marca' + (fila ? ' marca-abajo' : '');
+      m.style.left = pct + '%';
       const s = document.createElement('span');
       const valor = document.createElement('b'); valor.textContent = String(v).replace('.', ',');
       s.append(valor, document.createTextNode(({ leve: 'leve', moderado: 'medio', fuerte: 'fuerte' })[n]));
       m.append(s); pista.append(m);
     });
+    pista.classList.toggle('dos-filas', dosFilas);
   }
 
   function intensidad(d) {
@@ -84,7 +99,7 @@
     eti.className = 'etiqueta nivel-' + (CLAVE[nivel] || 'reposo');
     eti.textContent = '';
     eti.append(icono(ICONO[nivel]), document.createTextNode(nt(nivel)));
-    $('relleno').style.width = Math.min(100, pico / 0.5 * 100) + '%';
+    $('relleno').style.width = Math.min(100, pico / escala * 100) + '%';
     $('relleno').style.background = 'var(--' + (CLAVE[nivel] || 'reposo') + '-linea)';
   }
 
@@ -141,13 +156,14 @@
             s.append(icono(e.replica ? 'information-circle' : ICONO[e.nivel]), document.createTextNode(e.replica ? 'Réplica' : nt(e.nivel)));
             td.append(s);
           } else if (c === 'confirmacion') {
-            // Quién confirmó y, debajo, en cuánto tiempo; o una etiqueta si sigue sin confirmar.
-            if (e.replica) td.textContent = '—';
+            // Quién confirmó y, debajo, en cuánto tiempo; o una etiqueta si sigue sin confirmar. Todo apilado.
+            const pila = document.createElement('div'); pila.className = 'pila'; td.append(pila);
+            if (e.replica) pila.textContent = '—';
             else if (e.confirmado_por) {
-              td.append(quienNodo(e.confirmado_por));
-              if (e.respuesta_s !== null) { const s = document.createElement('small'); s.className = 'sub-dato'; s.textContent = 'en ' + seg(e.respuesta_s); td.append(s); }
-            } else if (e.sonora) { const s = document.createElement('span'); s.className = 'etiqueta nivel-moderado'; s.textContent = 'Sin confirmar'; td.append(s); }
-            else td.textContent = 'registrado en silencio';
+              pila.append(quienNodo(e.confirmado_por));
+              if (e.respuesta_s !== null) { const s = document.createElement('small'); s.className = 'sub-dato'; s.textContent = 'en ' + seg(e.respuesta_s); pila.append(s); }
+            } else if (e.sonora) { const s = document.createElement('span'); s.className = 'etiqueta nivel-moderado'; s.textContent = 'Sin confirmar'; pila.append(s); }
+            else pila.textContent = 'registrado en silencio';
           } else { td.textContent = c; if (i === 2) td.className = 'pico'; }
           tr.append(td);
         });

@@ -138,7 +138,9 @@ code { font-family: var(--fuente-datos); font-size: .85em; }
 /* Segmentos: datos en una misma línea separados por una línea vertical fina, no por "·". */
 .segs .seg + .seg::before { content: ""; display: inline-block; width: 1px; height: .9em; background: currentColor; opacity: .35; margin: 0 .6em; vertical-align: -.1em; }
 .dato-bloque { display: block; }
-.etiqueta + .dato-bloque { margin-top: .25rem; }
+/* Varios datos apilados en una celda (etiqueta, nombre, detalle): alineados a la izquierda y con el mismo espacio. */
+.pila { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; line-height: 1.25; }
+.pila .sub-dato { margin: 0; }
 .sub-dato { display: block; font-family: var(--fuente-ui); font-size: .75rem; font-weight: 400; color: var(--texto-2); }
 .chip-neutro { background: var(--reposo-fondo); color: var(--reposo-txt); }
 
@@ -236,7 +238,8 @@ input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; margin-ri
 
 /* ---------- Avisos emergentes y panel de notificaciones ---------- */
 .campana { position: relative; }
-.contador { position: absolute; top: -6px; right: -6px; background: var(--fuerte-banner); color: #fff; border-radius: 2px; min-width: 22px; height: 22px; font-family: var(--fuente-datos); font-size: .75rem; display: flex; align-items: center; justify-content: center; }
+/* Número de avisos sin leer: dentro de la esquina del botón, con un borde del color del fondo que lo separa. */
+.contador { position: absolute; top: -8px; right: -8px; box-sizing: content-box; min-width: 16px; height: 18px; padding: 0 3px; background: var(--fuerte-banner); color: #fff; border: 2px solid var(--superficie); border-radius: 10px; font-family: var(--fuente-datos); font-size: .68rem; line-height: 18px; display: flex; align-items: center; justify-content: center; }
 .contador[hidden] { display: none; }
 /* Abajo a la izquierda: el borde derecho del sismograma es el "ahora" y no se debe tapar (auditoría A1). */
 .toasts { position: fixed; bottom: 16px; left: 16px; z-index: 50; display: flex; flex-direction: column-reverse; gap: .6rem; width: 380px; }
@@ -279,6 +282,10 @@ input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; margin-ri
 .marca { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--texto); }
 .marca span { position: absolute; top: 20px; left: -30px; width: 62px; text-align: center; font-size: .66rem; line-height: 1.25; color: var(--texto-2); }
 .marca span b { display: block; font-family: var(--fuente-datos); font-weight: 500; color: var(--texto); }
+/* Etiqueta que se encimaría con la anterior: baja a una segunda fila, unida a su marca por una línea guía. */
+.marca-abajo span { top: 50px; }
+.marca-abajo::after { content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 24px; background: var(--linea-fuerte); }
+.pista.dos-filas { margin-bottom: 4.2rem; }
 canvas { width: 100%; height: 300px; display: block; }
 .ventanas { display: flex; gap: .4rem; margin: .5rem 0; }
 .ventanas .btn { min-height: 36px; padding: 0 .8rem; font-family: var(--fuente-datos); font-size: .8rem; font-weight: 500; }
@@ -287,7 +294,7 @@ canvas { width: 100%; height: 300px; display: block; }
 .leyenda { list-style: none; margin: .8rem 0 0; padding: .7rem 0 0; border-top: 1px solid var(--linea); display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-size: .8rem; color: var(--texto-2); }
 .leyenda li { display: flex; align-items: center; gap: .5rem; }
 .muestra { display: inline-block; flex: none; width: 22px; height: 0; border-top: 2px solid var(--pico); }
-.muestra.m-rms { border-top: 2px dashed var(--rms); }
+.muestra.m-rms { width: 18px; height: 12px; border-top: 0; background: repeating-linear-gradient(90deg, var(--rms) 0 2px, transparent 2px 5px); opacity: .8; }
 .muestra.m-franja { width: 18px; height: 12px; border-top: 3px solid var(--fuerte-linea); background: var(--franja-fuerte); }
 .muestra.m-umbral { border-top: 2px dashed var(--grafica-texto); }
 .muestra-x { flex: none; width: 22px; text-align: center; font-weight: 700; color: var(--grafica-texto); }
@@ -338,3 +345,14 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 canvas.mini { width: 130px; height: 38px; display: block; }
 
 @media (prefers-reduced-motion: reduce) { .banner.sin-atender { animation: none; } }
+
+/* ---------- Textos largos: nada se sale de su recuadro ----------
+   Regla general: los textos de datos (nombres, detalles, avisos) bajan de línea si no caben, cortando la
+   palabra si hace falta; los textos de una sola línea en la barra superior se recortan con "…" y muestran
+   el texto completo al pasar el mouse (title). Los elementos de rejillas y flex pueden encogerse (min-width: 0). */
+.rejilla > *, .ficha > div, .barra > *, .toast > div, .lista li, .aviso-cab strong { min-width: 0; }
+.pila, .ficha dd, .toast small, .toast strong, .lista li, .banner-texto, td { overflow-wrap: anywhere; }
+.chip { min-width: 0; max-width: 34rem; }
+.chip-detalle { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usuario span { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+.grande { overflow-wrap: normal; white-space: nowrap; }

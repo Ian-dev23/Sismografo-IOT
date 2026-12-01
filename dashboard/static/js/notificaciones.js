@@ -80,7 +80,7 @@
     });
     const cont = $('contador');
     cont.hidden = sinLeer === 0;
-    cont.textContent = String(sinLeer);
+    cont.textContent = sinLeer > 99 ? '99+' : String(sinLeer);      // 3 cifras no caben en el círculo
   }
 
   function emergente(n) {

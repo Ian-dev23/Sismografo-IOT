@@ -9,6 +9,10 @@
   const fmt = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const hhmm = (iso) => (iso ? iso.slice(11, 16) : '—');
   const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  // "hace 41672 s" no se entiende: se muestra en la unidad que corresponda (s, min, h, días).
+  const hace = (s) => 'hace ' + (s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min'
+    : s < 86400 ? Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'
+    : Math.floor(s / 86400) + (s < 172800 ? ' día' : ' días'));
   const NIVELES = ['reposo', 'leve', 'moderado', 'fuerte', 'en-linea', 'sin-conexion'];
   const nt = (n) => (n === 'MODERADO' ? 'MEDIO' : n);     // nombre que se muestra del nivel
 
@@ -58,8 +62,9 @@
       : e.estado === 'SIN_CONEXION' ? 'SIN CONEXIÓN desde ' + hhmm(e.desde)
       : 'SIN DATOS' + (e.desde ? ' desde ' + hhmm(e.desde) : ''));
     const partes = [d.dispositivo];
-    if (e.actualizado_hace_s !== null) partes.push('hace ' + e.actualizado_hace_s + '\u00a0s');
+    if (e.actualizado_hace_s !== null) partes.push(hace(e.actualizado_hace_s));
     segmentos($('chip-equipo-detalle'), partes);
+    $('chip-equipo-detalle').title = partes.join(' · ');     // texto completo si se recorta con «…»
 
     const noche = d.modo === 'noche';
     $('chip-modo-icono-sol').hidden = noche;

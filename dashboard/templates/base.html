@@ -49,9 +49,9 @@
         <span data-tema-icono="luna">{{ icono('moon') }}</span><span data-tema-icono="sol" hidden>{{ icono('sun') }}</span>
       </button>
       <button type="button" class="btn btn-secundario btn-icono campana" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
-        {{ icono('bell-alert') }}<span class="contador" id="contador" hidden>0</span>
+        {{ icono('bell') }}<span class="contador" id="contador" hidden>0</span>
       </button>
-      <span class="usuario">{{ icono('user-circle') }}<span>{{ session.usuario }}</span></span>
+      <span class="usuario">{{ icono('user-circle') }}<span title="{{ session.usuario }}">{{ session.usuario }}</span></span>
       <form method="post" action="{{ url_for('auth.salir') }}">
         <input type="hidden" name="csrf" value="{{ token_csrf() }}">
         <button class="btn btn-secundario" type="submit">{{ icono('arrow-right-on-rectangle') }}Salir</button>

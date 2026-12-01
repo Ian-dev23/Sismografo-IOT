@@ -67,19 +67,26 @@
       g.textAlign = 'left'; g.fillText(n === 'MODERADO' ? 'medio' : n.toLowerCase(), m.l + 4, y(v) - 8);
     });
 
-    // series: se corta la línea cuando faltan datos
-    const serie = (i, color, punteada) => {
-      g.strokeStyle = color; g.lineWidth = 2; g.setLineDash(punteada ? [5, 4] : []); g.beginPath();
-      let previo = null;
-      d.puntos.forEach((p) => {
-        const px = x(p[0]), py = y(p[i]);
-        if (previo === null || p[0] - previo > hueco(d)) g.moveTo(px, py); else g.lineTo(px, py);
-        previo = p[0];
-      });
-      g.stroke(); g.setLineDash([]);
-    };
-    serie(2, css('--rms'), true);
-    serie(1, css('--pico'), false);
+    // RMS: barras verticales finas desde el cero hasta su valor (no una línea punteada, que se confundía con
+    // las líneas de umbral). Van detrás de la línea del pico.
+    const anchoBarra = Math.max(1, Math.min(3, (W - m.l - m.r) / Math.max(1, d.puntos.length) * 0.6));
+    g.fillStyle = css('--rms'); g.globalAlpha = 0.55;
+    d.puntos.forEach((p) => {
+      if (p[2] === null || p[2] === undefined) return;
+      const alto = y(0) - y(p[2]);
+      if (alto > 0) g.fillRect(x(p[0]) - anchoBarra / 2, y(p[2]), anchoBarra, alto);
+    });
+    g.globalAlpha = 1;
+
+    // Pico: línea continua; se corta cuando faltan datos.
+    g.strokeStyle = css('--pico'); g.lineWidth = 2; g.beginPath();
+    let previoPico = null;
+    d.puntos.forEach((p) => {
+      const px = x(p[0]), py = y(p[1]);
+      if (previoPico === null || p[0] - previoPico > hueco(d)) g.moveTo(px, py); else g.lineTo(px, py);
+      previoPico = p[0];
+    });
+    g.stroke();
 
     // huecos sin datos
     g.fillStyle = css('--grafica-sin-datos'); g.textAlign = 'center';

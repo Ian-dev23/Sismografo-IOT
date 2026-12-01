@@ -35,7 +35,7 @@
         <td><canvas class="mini" data-evento="{{ e.id }}" aria-label="Gráfica del pico del evento"></canvas></td>
         <td>{{ e.modo }}</td>
         <td>{{ 'sí' if e.sonora else 'no' }}</td>
-        <td>{% if e.escalado %}<span class="etiqueta nivel-fuerte">Sin atender</span> {% endif %}{% if e.descartado %}—{% elif e.confirmado_por %}{{ quien_bloque(e.confirmado_por, e.respuesta_s) }}{% elif e.sonora %}<span class="etiqueta nivel-moderado">Sin confirmar</span>{% else %}—{% endif %}</td>
+        <td><div class="pila">{% if e.escalado %}<span class="etiqueta nivel-fuerte">Sin atender</span>{% endif %}{% if e.descartado %}<span>—</span>{% elif e.confirmado_por %}{{ quien_bloque(e.confirmado_por, e.respuesta_s) }}{% elif e.sonora %}<span class="etiqueta nivel-moderado">Sin confirmar</span>{% else %}<span>—</span>{% endif %}</div></td>
         <td><a class="ir-detalle" href="{{ url_for('vistas.detalle_evento', evento_id=e.id) }}" aria-label="Ver detalle del evento">{{ icono('chevron-right') }}</a></td>
       </tr>
     {% else %}
