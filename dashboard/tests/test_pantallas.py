@@ -192,7 +192,7 @@ def test_detalle_de_evento_muestra_la_linea_de_tiempo(cliente, bd):
                    (eid, DISP, t_ms, tipo, t_ms, extra))
     html = cliente.get(f"/evento/{eid}").get_data(as_text=True)
     assert html.index("Inicio") < html.index("Confirmación") < html.rindex("Fin")
-    assert "botón físico" in html and "14,4 s" in html and "no se puede modificar ni borrar" in html
+    assert "botón físico" in html and "14,4\u00a0s" in html and "no se puede modificar ni borrar" in html     # el filtro "seg" usa espacio que no se parte
 
 
 # ------------------------------------------------------------------ ventanas largas y miniaturas
