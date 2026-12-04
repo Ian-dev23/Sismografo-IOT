@@ -172,6 +172,8 @@ def calibrar():
             pass
         time.sleep_ms(1000 // cfg.FREC_MUESTREO_HZ)
     base = filtro.calibrar(muestras)
+    del muestras
+    gc.collect()
     print("[calibracion] reposo (g):", [round(b, 3) for b in base])
 
 
@@ -192,6 +194,8 @@ def pantalla(pico, rms):
 
 
 # ---------------- Ciclo principal ----------------
+gc.collect()                      # memoria lo más libre posible antes de empezar: el cifrado TLS la necesita
+print("[inicio] memoria libre:", gc.mem_free())
 T0 = time.ticks_ms()
 timer = Timer(0)
 timer.init(mode=Timer.PERIODIC, freq=cfg.FREC_MUESTREO_HZ, callback=al_tick)

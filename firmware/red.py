@@ -1,6 +1,7 @@
 # red.py - Wi-Fi, MQTT y almacenamiento temporal sin conexión.
 # En la simulación es opcional (config.USAR_RED). Nunca bloquea el
 # ciclo de monitoreo: cada intento fallido se registra y se reintenta.
+import gc
 import json
 import time
 
@@ -13,6 +14,12 @@ try:
     from umqtt.simple import MQTTClient
 except ImportError:                    # sin umqtt: se intenta instalar con mip cuando haya Wi-Fi
     MQTTClient = None
+
+
+def _es_ip(texto):
+    """True si el texto es una dirección IPv4 (por ejemplo 192.168.0.10) y no un nombre."""
+    partes = str(texto).split(".")
+    return len(partes) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in partes)
 
 
 class Red:
@@ -112,23 +119,39 @@ class Red:
         try:
             tls = {}
             if self.cfg.MQTT_TLS:
-                # ssl=True + server_hostname (SNI) funciona con las versiones
-                # antiguas y nuevas de umqtt.simple. No verifica el certificado:
-                # en la fase 3 se cargará el certificado del broker (cadata).
-                tls = {"ssl": True, "ssl_params": {"server_hostname": self.cfg.MQTT_BROKER}}
+                # ssl=True + ssl_params funciona con las versiones antiguas y nuevas de umqtt.simple.
+                # Si el broker se da por IP NO se envía como nombre del servidor (SNI): no es válido según el
+                # estándar y HiveMQ cierra la conexión (MBEDTLS_ERR_SSL_CONN_EOF). Con un nombre de verdad sí se envía.
+                # Todavía no verifica el certificado del broker (pendiente: cargar hivemq.der como cadata).
+                params = {} if _es_ip(self.cfg.MQTT_BROKER) else {"server_hostname": self.cfg.MQTT_BROKER}
+                tls = {"ssl": True, "ssl_params": params}
+            gc.collect()        # el cifrado TLS necesita un bloque grande de memoria libre: se libera todo lo posible antes
             c = MQTTClient(self.cfg.DISPOSITIVO, self.cfg.MQTT_BROKER, self.cfg.MQTT_PUERTO,
                            user=self.cfg.MQTT_USUARIO, password=self.cfg.MQTT_CLAVE,
                            keepalive=30, **tls)
             c.set_last_will(self.top["estado"], b'{"online": false}', retain=True, qos=1)
             c.set_callback(self._al_mensaje)
-            c.connect()
+            gc.collect()
+            # Con un límite de espera: sin él, una negociación TLS que no avanza deja al equipo congelado (sin
+            # lecturas, semáforo ni botón). Las versiones recientes de umqtt.simple aceptan "timeout"; las antiguas no.
+            try:
+                c.connect(timeout=10)
+            except TypeError:
+                c.connect()
             c.subscribe(self.top["cmd"], qos=1)
             self.cliente = c
             self.mqtt_ok = True
             print("[red] conectado al broker", self.cfg.MQTT_BROKER)
             self._vaciar_pendientes()
         except Exception as e:
-            print("[red] no se pudo conectar al broker:", e)
+            print("[red] no se pudo conectar al broker:", e, "| memoria libre:", gc.mem_free())
+            # Si el intento falla a medias, el socket queda abierto y con los reintentos se agotan los búferes de
+            # red del equipo (ENOBUFS): se cierra siempre.
+            try:
+                c.sock.close()
+            except Exception:
+                pass
+            gc.collect()
 
     def _limite_de_espera(self, segundos=2):
         """Evita que un publish QoS 1 espere el acuse del broker para siempre: tras 'segundos' lanza OSError y
