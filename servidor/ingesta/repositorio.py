@@ -35,6 +35,23 @@ def guardar_estado(con, disp, e):
 
 
 # --------------------------------------------------------------------------- eventos
+def cerrar_huerfanos(con, disp, arranque):
+    """Cierra los eventos que quedaron abiertos de un arranque anterior del equipo.
+
+    Un evento solo se cierra cuando llega su mensaje 'fin'. Si el equipo se reinicia en medio de un temblor,
+    ese mensaje no llega nunca y el evento quedaba abierto para siempre: el sismograma lo pintaba desde su inicio
+    hasta el borde derecho. 'arranque' es el momento en que arrancó el equipo; todo evento (no descartado) que
+    empezó antes y sigue abierto se cierra en lo último que se supo de él (su último mensaje, nunca después del
+    arranque). Devuelve los ids cerrados."""
+    filas = con.execute(
+        "UPDATE eventos e SET fin = GREATEST(e.inicio, LEAST(%s, COALESCE("
+        "  (SELECT max(m.ts) FROM mensajes_evento m WHERE m.evento_id = e.id),"
+        "  e.inicio + make_interval(secs => COALESCE(e.duracion_s, 0))))) "
+        "WHERE e.dispositivo_id = %s AND e.fin IS NULL AND NOT e.descartado AND e.inicio < %s RETURNING e.id",
+        (arranque, disp, arranque)).fetchall()
+    return [f[0] for f in filas]
+
+
 def _quien_confirmo(con, disp, origen):
     """'boton' para el botón físico; 'web:<usuario>' si fue un comando 'confirmar' reciente del dashboard."""
     if origen == "boton":

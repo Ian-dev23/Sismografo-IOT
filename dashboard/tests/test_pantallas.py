@@ -2,8 +2,11 @@
 import csv
 import io
 import os
+import re
 
 import pytest
+
+from dashboard import csvexport
 
 from dashboard.tests.test_dashboard import (DISP, app, bd, como_admin, cliente,  # noqa: F401  (fixtures)
                                               evento, poner_equipo_en_linea)
@@ -21,7 +24,7 @@ def replica(bd, t_ms, pico=0.2):
 def filas_csv(respuesta):
     texto = respuesta.get_data(as_text=True)
     assert texto.startswith("﻿")                                  # BOM para Excel
-    return list(csv.reader(io.StringIO(texto[1:])))
+    return list(csv.reader(io.StringIO(texto[1:]), delimiter=";"))
 
 
 def test_todas_las_pantallas_cargan(cliente, bd):
@@ -69,18 +72,21 @@ def test_historial_con_fechas_invalidas_usa_los_valores_por_defecto(cliente, bd)
 
 
 # ------------------------------------------------------------------ CSV
-def test_csv_de_eventos_tiene_columnas_fijas_y_fechas_iso_de_panama(cliente, bd):
+def test_csv_de_eventos_tiene_columnas_fijas_y_formato_para_excel(cliente, bd):
     como_admin(cliente)
     evento(bd, 1, fin=True, confirmado=True)
     replica(bd, 100)
     r = cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31")
     assert r.mimetype == "text/csv" and "attachment" in r.headers["Content-Disposition"]
-    assert "eventos_2020-01-01_2999-12-31.csv" in r.headers["Content-Disposition"]
+    assert "sismografo_eventos_2020-01-01_a_2999-12-31.csv" in r.headers["Content-Disposition"]
     filas = filas_csv(r)
-    assert filas[0] == ["id", "dispositivo", "inicio", "fin", "duracion_s", "nivel", "pico_max_g", "rms_max_g", "modo",
-                        "sonora", "escalado", "replica", "confirmado_por", "confirmado_en", "respuesta_s"]
+    assert filas[0] == list(csvexport.COLUMNAS_EVENTOS)
     assert len(filas) == 2                                            # sin réplicas por defecto
-    assert filas[1][1] == DISP and filas[1][2].endswith("-05:00") and filas[1][9] == "true" and filas[1][12] == "boton"
+    fila = dict(zip(filas[0], filas[1]))
+    assert fila["Tipo"] == "Temblor" and re.fullmatch(r"\d{4}-\d\d-\d\d", fila["Fecha"]) and re.fullmatch(r"\d\d:\d\d:\d\d", fila["Hora inicio"])
+    assert fila["Alarma sonora"] == "Sí" and fila["Confirmado por"] == "Botón físico" and fila["Equipo"] == DISP
+    r = cliente.get("/exportar/eventos.xlsx?desde=2020-01-01&hasta=2999-12-31")
+    assert r.status_code == 200 and r.mimetype.endswith("spreadsheetml.sheet") and r.get_data()[:2] == b"PK"
     assert len(filas_csv(cliente.get("/exportar/eventos.csv?desde=2020-01-01&hasta=2999-12-31&replicas=1"))) == 3
 
 
@@ -96,7 +102,7 @@ def test_csv_de_lecturas_y_limite_de_rango(cliente, bd):
     como_admin(cliente)
     poner_equipo_en_linea(bd)
     filas = filas_csv(cliente.get("/exportar/lecturas.csv?desde=2020-01-01&hasta=2999-12-31".replace("2020-01-01", "2999-12-01")))
-    assert filas[0] == ["ts", "dispositivo", "pico_g", "rms_g", "estado", "modo"]
+    assert filas[0] == list(csvexport.COLUMNAS_LECTURAS)
     r = cliente.get("/exportar/lecturas.csv?desde=2026-01-01&hasta=2026-12-31")
     assert r.status_code == 400 and "demasiado largo" in r.get_data(as_text=True)
 
@@ -107,7 +113,8 @@ def test_csv_de_un_evento(cliente, bd):
     evento(bd, 1, fin=True)
     eid = bd.execute("SELECT id FROM sismo.eventos").fetchone()[0]
     filas = filas_csv(cliente.get(f"/exportar/evento/{eid}.csv"))
-    assert filas[0][0] == "ts" and len(filas) >= 2
+    assert filas[0][0] == "Fecha" and len(filas) >= 2
+    assert cliente.get(f"/exportar/evento/{eid}.xlsx").status_code == 200
     assert cliente.get("/exportar/evento/99999.csv").status_code == 404
 
 
@@ -185,7 +192,7 @@ def test_detalle_de_evento_muestra_la_linea_de_tiempo(cliente, bd):
                    (eid, DISP, t_ms, tipo, t_ms, extra))
     html = cliente.get(f"/evento/{eid}").get_data(as_text=True)
     assert html.index("Inicio") < html.index("Confirmación") < html.rindex("Fin")
-    assert "botón físico" in html and "14,4 s" in html and "no se puede modificar ni borrar" in html
+    assert "botón físico" in html and "14,4\u00a0s" in html and "no se puede modificar ni borrar" in html     # el filtro "seg" usa espacio que no se parte
 
 
 # ------------------------------------------------------------------ ventanas largas y miniaturas

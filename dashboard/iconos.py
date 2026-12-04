@@ -1,4 +1,5 @@
-"""Íconos: todos son de Heroicons (MIT, Tailwind Labs), versión 2.2.0, estilo "outline" de 24 px.
+"""Íconos: de Heroicons (MIT, Tailwind Labs), versión 2.2.0, estilo "outline" de 24 px, salvo
+marca-sismo.svg, que es la marca propia del proyecto (un trazo de sismograma).
 
 Los SVG están en static/iconos y se insertan en la página con {{ icono('nombre') }}; así heredan
 el color del texto (currentColor) y no hace falta internet.

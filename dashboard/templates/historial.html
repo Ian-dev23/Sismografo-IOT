@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import etiqueta %}
+{% from "_macros.html" import etiqueta, quien_bloque %}
 {% block titulo %}Historial{% endblock %}
 {% block contenido %}
-{# P2 Historial de eventos con filtros, paginación y exportación a CSV que respeta los filtros. #}
-<h1>{{ icono('clock') }}Historial de eventos</h1>
+{# P2 Historial de eventos con filtros, paginación y descargas (Excel y CSV) que respetan los filtros. #}
+<h1>Historial de eventos</h1>
 <section class="tarjeta">
   <form method="get" action="{{ url_for('vistas.historial') }}" class="filtros">
     <div><label for="f-desde">Desde</label><input id="f-desde" name="desde" type="date" value="{{ f.desde }}"></div>
@@ -15,9 +15,10 @@
     <div class="alinea-abajo"><button class="btn btn-primario" type="submit">{{ icono('funnel') }}Aplicar</button></div>
   </form>
   <p class="botones-csv">
+    <a class="btn btn-secundario" href="{{ url_for('vistas.exportar_eventos_excel', **consulta) }}">{{ icono('arrow-down-tray') }}Excel de eventos</a>
     <a class="btn btn-secundario" href="{{ url_for('vistas.exportar_eventos', **consulta) }}">{{ icono('arrow-down-tray') }}CSV de eventos</a>
     <a class="btn btn-secundario" href="{{ url_for('vistas.exportar_lecturas', **consulta) }}">{{ icono('arrow-down-tray') }}CSV de lecturas</a>
-    <small>Los CSV respetan los filtros. Las lecturas son 1 por segundo: máximo 31 días.</small>
+    <small>Las descargas respetan los filtros. Las lecturas son 1 por segundo: máximo 31 días.</small>
   </p>
 </section>
 
@@ -29,13 +30,13 @@
       <tr>
         <td>{{ e.inicio|fecha_hora }}</td>
         <td>{{ etiqueta(e.nivel, e.descartado) }}</td>
-        <td>{{ e.pico_max_g|g }}</td>
+        <td class="pico">{{ e.pico_max_g|g }}</td>
         <td>{{ e.duracion_s|seg }}</td>
         <td><canvas class="mini" data-evento="{{ e.id }}" aria-label="Gráfica del pico del evento"></canvas></td>
         <td>{{ e.modo }}</td>
         <td>{{ 'sí' if e.sonora else 'no' }}</td>
-        <td>{% if e.descartado %}—{% elif e.confirmado_por %}{{ e.confirmado_por|quien }}{% if e.respuesta_s is not none %} · {{ e.respuesta_s|seg }}{% endif %}{% elif e.sonora %}SIN CONFIRMAR{% else %}—{% endif %}</td>
-        <td><a href="{{ url_for('vistas.detalle_evento', evento_id=e.id) }}" aria-label="Ver detalle del evento">{{ icono('chevron-right') }}</a></td>
+        <td><div class="pila">{% if e.escalado %}<span class="etiqueta nivel-fuerte">Sin atender</span>{% endif %}{% if e.descartado %}<span>—</span>{% elif e.confirmado_por %}{{ quien_bloque(e.confirmado_por, e.respuesta_s) }}{% elif e.sonora %}<span class="etiqueta nivel-moderado">Sin confirmar</span>{% else %}<span>—</span>{% endif %}</div></td>
+        <td><a class="ir-detalle" href="{{ url_for('vistas.detalle_evento', evento_id=e.id) }}" aria-label="Ver detalle del evento">{{ icono('chevron-right') }}</a></td>
       </tr>
     {% else %}
       <tr><td colspan="9">No hay eventos con esos filtros.</td></tr>
@@ -44,7 +45,7 @@
   </table>
   <nav class="paginas" aria-label="Páginas">
     {% if pagina > 1 %}<a class="btn btn-secundario" href="{{ enlace(pagina - 1) }}">{{ icono('chevron-left') }}Anterior</a>{% endif %}
-    <span>Página {{ pagina }} de {{ paginas }} · {{ total }} {{ 'registro' if total == 1 else 'registros' }}</span>
+    <span>Página {{ pagina }} de {{ paginas }} ({{ total }} {{ 'registro' if total == 1 else 'registros' }})</span>
     {% if pagina < paginas %}<a class="btn btn-secundario" href="{{ enlace(pagina + 1) }}">Siguiente{{ icono('chevron-right') }}</a>{% endif %}
   </nav>
 </section>

@@ -1,0 +1,100 @@
+HIVEMQ CE PARA EL SISMÓGRAFO (TLS + USUARIOS)
+=============================================
+
+Esta carpeta tiene la configuración de ejemplo del broker MQTT del montaje final. El broker es el
+"buzón" por donde viajan los mensajes del equipo (ESP32) al servidor. Se usa HiveMQ Community Edition
+con cifrado TLS y la extensión File RBAC (usuarios con permisos mínimos).
+
+  config.ejemplo.xml        listener TLS en el puerto 8883 (copiar como conf/config.xml de HiveMQ)
+  credentials.ejemplo.xml   usuarios y permisos (copiar como credentials.xml de la extensión)
+
+QUÉ SE PROBÓ Y QUÉ NO
+  Probado (PC con Windows, Java 17 Temurin, HiveMQ CE 2026.5, File RBAC 4.6.20):
+    - HiveMQ arranca con el listener TLS en el puerto 8883 y la extensión de usuarios.
+    - La ingesta del servidor conecta con TLS, usuario y clave (y se rechaza con una clave equivocada).
+  Pendiente de prueba: la conexión del ESP32 real con TLS, y que el firmware VERIFIQUE el certificado
+  del broker (hoy cifra la conexión pero no comprueba el certificado).
+
+NUNCA se suben a Git: hivemq.jks, hivemq.key, credentials.xml con hashes, ni las claves (están en .gitignore).
+Aquí solo hay plantillas con "CLAVE_..." y "PEGAR_AQUI_...".
+
+ANTES DE EMPEZAR
+  - Java 11 o superior (se usó Eclipse Temurin 17). El JDK incluye "keytool", que se necesita abajo.
+      java -version
+  - La IP de la PC en la red donde se va a usar:  ipconfig  (Dirección IPv4). Cambia con cada red.
+
+1. INSTALAR HIVEMQ CE
+  1. Descargue hivemq-ce-<versión>.zip de https://github.com/hivemq/hivemq-community-edition/releases/latest
+  2. Extráigalo en una ruta corta y sin espacios, por ejemplo C:\hivemq. Ojo: puede quedar una carpeta
+     repetida (C:\hivemq\hivemq-ce-X\hivemq-ce-X\bin). Busque run.bat con:  dir /s /b C:\hivemq\run.bat
+  3. Para arrancarlo, desde la carpeta bin (en PowerShell hay que anteponer ".\"):
+         cd C:\hivemq\hivemq-ce-<versión>\hivemq-ce-<versión>\bin
+         .\run.bat
+     Debe terminar con "Started HiveMQ in ...". El aviso "needs more runtime privileges" no impide que
+     funcione. Si dice "Port already in use: 9010", ya hay un HiveMQ funcionando: no abra otro.
+
+2. EXTENSIÓN DE USUARIOS (FILE RBAC)
+  1. Descargue el .zip de https://github.com/hivemq/hivemq-file-rbac-extension/releases/latest y extráigalo
+     dentro de la carpeta "extensions" de HiveMQ (queda extensions\hivemq-file-rbac-extension).
+  2. QUITE la extensión que deja entrar a todos: mueva la carpeta extensions\hivemq-allow-all-extension
+     fuera de "extensions" (por ejemplo a C:\hivemq\respaldo). Si se queda, cualquiera puede conectarse.
+
+3. CERTIFICADO TLS (con keytool, en una carpeta fuera de la instalación, por ejemplo C:\hivemq\certs)
+  Genere DOS claves distintas (una para el almacén y otra para la llave) y guárdelas en un lugar suyo:
+         python -c "import secrets; print(secrets.token_urlsafe(18))"
+  Cree el almacén (una sola línea). El certificado queda válido para el nombre y las IPs de "SAN": ponga
+  la IP de su PC en esa red (puede listar varias):
+         keytool -genkeypair -alias hivemq -keyalg RSA -keysize 2048 -validity 825 -storetype JKS -keystore hivemq.jks -storepass CLAVE_ALMACEN -keypass CLAVE_LLAVE -dname "CN=Sismografo HiveMQ" -ext "SAN=dns:sismografo.local,dns:localhost,ip:127.0.0.1,ip:192.168.0.10" -ext "bc=ca:true"
+  Exporte el certificado PÚBLICO (lo usan la ingesta y, después, la placa):
+         keytool -exportcert -alias hivemq -keystore hivemq.jks -storepass CLAVE_ALMACEN -rfc -file hivemq.pem
+         keytool -exportcert -alias hivemq -keystore hivemq.jks -storepass CLAVE_ALMACEN -file hivemq.der
+  Si la IP de la PC no está en "SAN", la conexión por esa IP se rechaza: hay que generarlo de nuevo.
+
+4. LISTENER TLS
+  Copie config.ejemplo.xml sobre conf\config.xml de HiveMQ (guarde antes el original) y cambie, en el Bloc
+  de notas, CLAVE_ALMACEN y CLAVE_LLAVE por las claves del paso 3. Ese archivo cierra el puerto 1883 sin
+  cifrar y deja solo el 8883 con TLS. Al arrancar debe verse "Started TCP Listener with TLS ... port 8883".
+
+5. USUARIOS Y CLAVES
+  Hay dos usuarios (ver credentials.ejemplo.xml): "servidor" (la ingesta) y el equipo, cuyo nombre es
+  igual a DISPOSITIVO_ID. Para cada uno:
+  1. Genere una clave nueva y guárdela:  python -c "import secrets; print(secrets.token_urlsafe(18))"
+  2. Saque su HASH, en la carpeta de la extensión (el nombre del .jar depende de la versión):
+         java -jar hivemq-file-rbac-extension-<versión>.jar -p LA_CLAVE
+  3. Copie credentials.ejemplo.xml como credentials.xml en la carpeta de la extensión (la carpeta "conf" de
+     la extensión, que es donde la busca la versión actual) y pegue cada hash donde dice PEGAR_AQUI_...
+     La extensión recarga el archivo sola cada 60 segundos.
+
+  IMPORTANTE: el HASH va solo en credentials.xml. En el .env del servidor (MQTT_CLAVE, SIM_MQTT_CLAVE) y en
+  el secretos.py de la placa (MQTT_CLAVE) va la clave EN CLARO. Si se pone el hash, el broker responde
+  "Not authorized".
+
+6. CONECTAR EL SERVIDOR
+  En el .env (véase .env.ejemplo):
+         MQTT_HOST=localhost
+         MQTT_PUERTO=8883
+         MQTT_TLS=1
+         MQTT_CA=C:/hivemq/certs/hivemq.pem      (con "/")
+         MQTT_USUARIO=servidor
+         MQTT_CLAVE=<clave en claro del servidor>
+         SIM_MQTT_USUARIO=<DISPOSITIVO_ID>       (solo si usa el simulador)
+         SIM_MQTT_CLAVE=<clave en claro del equipo>
+  Reinicie la ingesta:  python -m servidor.ingesta.servicio   (no debe decir "Not authorized").
+
+7. COMPROBACIONES DE SEGURIDAD
+  - El puerto sin cifrar debe estar cerrado:  Test-NetConnection localhost -Port 1883   -> False
+  - Con una clave equivocada en el .env, la ingesta debe ser rechazada ("Not authorized").
+
+8. CONECTAR LA PLACA (ESP32)
+  En secretos.py (véase firmware/secretos_ejemplo.py): MQTT_BROKER = IP de la PC en esa red,
+  MQTT_PUERTO = 8883, MQTT_TLS = True, MQTT_USUARIO = DISPOSITIVO, MQTT_CLAVE = clave en claro del equipo.
+  Abra el puerto en el firewall de Windows (símbolo del sistema como administrador):
+         netsh advfirewall firewall add rule name="HiveMQ MQTT TLS 8883" dir=in action=allow protocol=TCP localport=8883
+  La placa y la PC deben estar en la MISMA red. Muchas redes de instituciones aíslan los dispositivos entre
+  sí o piden iniciar sesión en el navegador (el ESP32 no puede): para una demostración use el punto de acceso
+  de un celular.
+
+CAMBIAR DE RED
+  1. ipconfig en la PC y apunte la IPv4.
+  2. Cambie MQTT_BROKER en secretos.py de la placa y reiníciela.
+  3. Si esa IP no estaba en "SAN" del certificado, genere el certificado de nuevo (paso 3).

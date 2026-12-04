@@ -4,21 +4,20 @@
 {% block contenido %}
 {# P1 Monitor en vivo: intensidad actual, máximo del último evento, sismograma, alarma y últimos eventos. #}
 <div id="vista-monitor">
-  <h1>{{ icono('chart-bar') }}Monitor en vivo</h1>
+  <h1>Monitor en vivo</h1>
 
   <div class="rejilla">
     <section class="tarjeta" aria-labelledby="t-actual">
       <h2 id="t-actual">Intensidad actual</h2>
-      <div class="grande" id="val-actual">— g</div>
+      <div class="grande sin-valor" id="val-actual"><span id="val-num">—</span><span class="unidad">g</span></div>
       <span id="eti-actual" class="etiqueta nivel-sin-conexion">{{ icono('signal-slash') }}SIN DATOS</span>
       <div class="pista" id="pista" role="img" aria-label="Intensidad actual con las marcas de los umbrales">
         <div class="relleno" id="relleno"></div>
       </div>
       <h2>Máximo del último evento</h2>
-      <p class="sub" id="ult-max">Aún no hay eventos.</p>
+      <div id="ult-max"><p class="sub">Aún no hay eventos.</p></div>
       <h2>Estado de la alarma</h2>
       <p class="sub" id="est-alarma">Sin alarma activa.</p>
-      <p class="sub" id="est-modo"></p>
     </section>
 
     <section class="tarjeta" aria-labelledby="t-sismo">
@@ -31,11 +30,13 @@
         <button class="btn btn-secundario" data-s="3600" type="button">1 h</button>
         <button class="btn btn-secundario" data-s="86400" type="button">24 h</button>
       </div>
-      <p class="sub leyenda">
-        <span class="muestra m-pico"></span> Pico
-        <span class="muestra m-rms"></span> RMS
-        · Franjas de color: evento · × réplica (golpe corto o pequeño) · Líneas punteadas: umbrales
-      </p>
+      <ul class="leyenda" aria-label="Cómo leer la gráfica">
+        <li><span class="muestra m-pico"></span>Pico</li>
+        <li><span class="muestra m-rms"></span>RMS (promedio)</li>
+        <li><span class="muestra m-franja"></span>Temblor (color del nivel)</li>
+        <li><span class="muestra-x" aria-hidden="true">×</span>Réplica (golpe corto)</li>
+        <li><span class="muestra m-umbral"></span>Umbrales</li>
+      </ul>
     </section>
   </div>
 

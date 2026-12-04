@@ -15,6 +15,7 @@ import signal
 import ssl
 import threading
 import time
+from datetime import timedelta
 
 import paho.mqtt.client as mqtt
 import psycopg
@@ -25,6 +26,7 @@ from servidor.ingesta import mensajes, repositorio
 log = logging.getLogger("ingesta")
 
 INTERVALO_COMANDOS_S = 0.5
+MARGEN_RELOJ_S = 15                 # holgura entre el reloj del equipo y el del servidor
 ESTADO_MIN_ENTRE_FILAS_S = 60     # el equipo publica cada 10 s; se guarda una fila por minuto o al cambiar
 
 
@@ -100,6 +102,13 @@ class Ingesta:
             return False                 # un reinicio (el tiempo encendido bajó) se guarda siempre
         repositorio.guardar_estado(con, self.disp, e)
         self._ultimo_estado[self.disp] = (e["online"], time.monotonic(), e["uptime_s"])
+        if e["online"] and e["uptime_s"] is not None and not retenido:
+            # Lo que quedó abierto de antes del arranque ya no se va a cerrar solo (el equipo se reinició).
+            # El estado retenido no sirve para esto: su hora es la de llegada, no la de cuando se publicó.
+            arranque = e["ts"] - timedelta(seconds=e["uptime_s"] + MARGEN_RELOJ_S)
+            cerrados = repositorio.cerrar_huerfanos(con, self.disp, arranque)
+            if cerrados:
+                log.info("eventos que quedaron abiertos antes del arranque del equipo, cerrados: %s", cerrados)
         return True
 
     # ------------------------------------------------------------------ comandos salientes

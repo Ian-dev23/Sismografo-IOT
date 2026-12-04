@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf" content="{{ token_csrf() }}">
   <title>{% block titulo %}Inicio{% endblock %} · Sismógrafo con alerta</title>
+  <script src="{{ url_for('static', filename='js/tema.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/estilo.css') }}">
   {% block meta %}{% endblock %}
 </head>
@@ -12,7 +13,7 @@
 {% if session.get('usuario_id') %}
 <div class="cabecera">
   <header class="barra" id="barra">
-    <div class="barra-marca">{{ icono('chart-bar') }}<strong>Sismógrafo con alerta</strong></div>
+    <div class="barra-marca">{{ icono('marca-sismo', 'icono icono-marca') }}<strong>Sismógrafo con alerta</strong></div>
 
     <div id="chip-equipo" class="chip nivel-sin-conexion">
       <span id="chip-icono-linea" hidden>{{ icono('signal') }}</span>
@@ -22,31 +23,35 @@
     </div>
 
     <div id="chip-modo" class="chip chip-neutro">
-      <span id="chip-modo-icono-sol">{{ icono('sun') }}</span>
-      <span id="chip-modo-icono-luna" hidden>{{ icono('moon') }}</span>
-      <strong id="chip-modo-texto">—</strong>
+      {# Modo del equipo (no el tema de la pantalla): normal suena, noche solo suenan los fuertes. #}
+      <span id="chip-modo-icono-sol">{{ icono('speaker-wave') }}</span>
+      <span id="chip-modo-icono-luna" hidden>{{ icono('bell-slash') }}</span>
+      <strong id="chip-modo-texto" class="segs">—</strong>
     </div>
 
   </header>
 
   <nav class="menu" aria-label="Secciones">
     {% set secciones = [
-      ('vistas.monitor', 'chart-bar', 'Monitor'),
-      ('vistas.historial', 'clock', 'Historial'),
-      ('vistas.ranking', 'trophy', 'Ranking'),
-      ('vistas.control', 'adjustments-horizontal', 'Control'),
-      ('vistas.equipo', 'cpu-chip', 'Equipo'),
-      ('vistas.acerca', 'question-mark-circle', 'Acerca de'),
+      ('vistas.monitor', 'Monitor'),
+      ('vistas.historial', 'Historial'),
+      ('vistas.ranking', 'Ranking'),
+      ('vistas.control', 'Control'),
+      ('vistas.equipo', 'Equipo'),
+      ('vistas.acerca', 'Acerca de'),
     ] %}
-    {% for endpoint, ic, texto in secciones %}
+    {% for endpoint, texto in secciones %}
       <a href="{{ url_for(endpoint) }}" class="{{ 'activo' if request.endpoint == endpoint or (endpoint == 'vistas.historial' and request.endpoint == 'vistas.detalle_evento') }}"
-         {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ icono(ic) }}{{ texto }}</a>
+         {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ texto }}</a>
     {% endfor %}
     <div class="menu-derecha">
-      <button type="button" class="btn btn-secundario campana" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
-        {{ icono('bell-alert') }}<span class="contador" id="contador" hidden>0</span>
+      <button type="button" class="btn btn-secundario btn-icono" id="btn-tema" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro">
+        <span data-tema-icono="luna">{{ icono('moon') }}</span><span data-tema-icono="sol" hidden>{{ icono('sun') }}</span>
       </button>
-      <span class="usuario">{{ icono('user-circle') }}<span>{{ session.usuario }}</span></span>
+      <button type="button" class="btn btn-secundario btn-icono campana" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
+        {{ icono('bell') }}<span class="contador" id="contador" hidden>0</span>
+      </button>
+      <span class="usuario">{{ icono('user-circle') }}<span title="{{ session.usuario }}">{{ session.usuario }}</span></span>
       <form method="post" action="{{ url_for('auth.salir') }}">
         <input type="hidden" name="csrf" value="{{ token_csrf() }}">
         <button class="btn btn-secundario" type="submit">{{ icono('arrow-right-on-rectangle') }}Salir</button>
@@ -60,6 +65,8 @@
       <span data-icono-nivel="LEVE" hidden>{{ icono('information-circle') }}</span>
       <span data-icono-nivel="MODERADO" hidden>{{ icono('exclamation-triangle') }}</span>
       <span data-icono-nivel="FUERTE" hidden>{{ icono('bell-alert') }}</span>
+      <span data-icono-nivel="CONFIRMADA" hidden>{{ icono('check-circle') }}</span>
+      <span data-icono-nivel="SILENCIO" hidden>{{ icono('bell-slash') }}</span>
     </span>
     <div class="banner-texto">
       <strong id="banner-titulo" role="alert"></strong>
@@ -72,16 +79,26 @@
     </div>
   </section>
 
-  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="toasts" id="toasts" aria-live="polite">
+    <button type="button" class="toasts-mas" id="toasts-mas" hidden></button>
+  </div>
   <aside class="panel-notif" id="panel-notif" hidden aria-label="Notificaciones">
     <div class="panel-cab">
       <strong>Notificaciones</strong>
-      <button type="button" class="btn btn-secundario" id="btn-leidas">Marcar como leídas</button>
-      <button type="button" class="btn btn-secundario" id="btn-cerrar-panel" aria-label="Cerrar">{{ icono('x-mark') }}</button>
+      <span class="sin-leer" id="sin-leer"></span>
+      <button type="button" class="panel-cerrar" id="btn-cerrar-panel" aria-label="Cerrar">{{ icono('x-mark') }}</button>
     </div>
-    <button type="button" class="btn btn-secundario btn-ancho" id="btn-windows">{{ icono('bell-alert') }}<span id="btn-windows-texto">Activar avisos de Windows</span></button>
-    <p class="sub" id="aviso-windows"></p>
-    <ul class="lista" id="feed"><li class="n-INFO"><span>Aún no hay notificaciones. Cada temblor y cada réplica aparecerá aquí al instante.</span></li></ul>
+    <div class="panel-filtros" role="group" aria-label="Filtrar notificaciones">
+      <button type="button" class="sel" data-filtro="todas">Todas</button>
+      <button type="button" data-filtro="alarmas">Alarmas</button>
+      <button type="button" data-filtro="replicas">Réplicas</button>
+    </div>
+    <div class="panel-cuerpo" id="feed"></div>
+    <div class="panel-pie">
+      <button type="button" class="enlace" id="btn-leidas">Marcar todo como leído</button>
+      <button type="button" class="enlace" id="btn-windows"><span id="btn-windows-texto">Avisos de Windows: activar</span></button>
+    </div>
+    <p class="sub panel-nota" id="aviso-windows"></p>
   </aside>
   <div id="catalogo-iconos" hidden>
     <span data-ic="bell-alert">{{ icono('bell-alert') }}</span>
@@ -89,6 +106,7 @@
     <span data-ic="information-circle">{{ icono('information-circle') }}</span>
     <span data-ic="check-circle">{{ icono('check-circle') }}</span>
     <span data-ic="x-mark">{{ icono('x-mark') }}</span>
+    <span data-ic="chevron-right">{{ icono('chevron-right') }}</span>
     <span data-ic="signal-slash">{{ icono('signal-slash') }}</span>
   </div>
 {% endif %}

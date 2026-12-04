@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const ESTADOS = { aplicado: 'Aplicado ✔', enviado: 'Enviado…', rechazado: 'Rechazado', sin_respuesta: 'Sin respuesta' };
+  const ESTADOS = { aplicado: 'Aplicado', enviado: 'Enviado…', rechazado: 'Rechazado', sin_respuesta: 'Sin respuesta' };
   let enLinea = true;
 
   function error(texto) {

@@ -36,7 +36,7 @@ def novedades():
     con = db.conexion()
     desde = request.args.get("desde", type=int)
     base = ("SELECT m.id, m.tipo, m.ts, e.nivel, e.pico_max_g, e.duracion_s, e.modo, e.sonora, e.descartado, "
-            "e.confirmado_por, m.json->>'origen', m.json->>'respuesta_s' "
+            "e.confirmado_por, m.json->>'origen', m.json->>'respuesta_s', e.id "
             "FROM mensajes_evento m JOIN eventos e ON e.id = m.evento_id WHERE m.dispositivo_id = %s ")
     if desde is None:
         filas = con.execute(base + "ORDER BY m.id DESC LIMIT 15", (config.DISPOSITIVO_ID,)).fetchall()[::-1]
@@ -47,7 +47,8 @@ def novedades():
     items = [{"id": f[0], "tipo": f[1], "ts": tiempo.iso_panama(f[2]), "nivel": f[3], "pico_g": f[4],
               "duracion_s": f[5], "modo": f[6], "sonora": f[7], "replica": f[8], "origen": f[10],
               "confirmada": f[9] is not None,
-              "respuesta_s": float(f[11]) if f[11] else None} for f in filas]
+              "respuesta_s": float(f[11]) if f[11] else None,
+              "evento_id": f[12]} for f in filas]                      # para abrir el evento desde el aviso
     ultimo = items[-1]["id"] if items else (desde or 0)
     if desde is None and not items:
         ultimo = 0

@@ -40,17 +40,30 @@ def estado_equipo(con, disp, ahora=None):
     datos = {"uptime_s": None, "mem_libre": None, "rssi_dbm": None, "errores_sensor": None,
              "pendientes": None, "parametros": None}
     ts_estado = None
+    llegada_estado = None        # cuándo llegó al servidor el estado del que salen los parámetros
     if est and est[2]:
         ts_estado = est[0]
+        llegada_estado = est[1]
         datos.update(uptime_s=est[3], mem_libre=est[4], rssi_dbm=est[5], errores_sensor=est[6],
                      pendientes=est[7], parametros=est[8])
     else:
         previo = con.execute(
-            "SELECT uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros, ts FROM estado_dispositivo "
-            "WHERE dispositivo_id = %s AND online ORDER BY ts DESC, id DESC LIMIT 1", (disp,)).fetchone()
+            "SELECT uptime_s, mem_libre, rssi_dbm, errores_sensor, pendientes, parametros, ts, recibido_en "
+            "FROM estado_dispositivo WHERE dispositivo_id = %s AND online ORDER BY ts DESC, id DESC LIMIT 1", (disp,)).fetchone()
         if previo:
             ts_estado = previo[6]
+            llegada_estado = previo[7]
             datos.update(zip(("uptime_s", "mem_libre", "rssi_dbm", "errores_sensor", "pendientes", "parametros"), previo[:6]))
+
+    # La ingesta guarda una fila de estado por minuto, así que los parámetros de esa fila pueden tener hasta un
+    # minuto de retraso. Cuando el equipo aplica un comando de configuración responde con sus parámetros (ack):
+    # si ese acuse es más reciente que la última fila de estado, esos son los valores vigentes. Así Control,
+    # el gráfico del Monitor y el modo/armado cambian en cuanto el equipo confirma, sin esperar al minuto.
+    ack = con.execute(
+        "SELECT respuesta -> 'parametros', ts_ack FROM comandos WHERE dispositivo_id = %s AND ack AND ts_ack IS NOT NULL "
+        "AND jsonb_typeof(respuesta -> 'parametros') = 'object' ORDER BY ts_ack DESC, id DESC LIMIT 1", (disp,)).fetchone()
+    if ack and (llegada_estado is None or ack[1] > llegada_estado):
+        datos["parametros"] = ack[0]
 
     # Momento en que arrancó el equipo: hora del estado menos su tiempo encendido. Si el equipo se reinicia
     # (por ejemplo Stop y Play en Wokwi) olvida sus alarmas, así que las anteriores a este arranque ya no cuentan.

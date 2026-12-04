@@ -230,6 +230,7 @@ def test_novedades_confirmacion_trae_el_origen_y_la_respuesta(cliente, bd):
     mensaje(bd, "confirmacion", 400, num=1, extra='{"origen": "boton", "respuesta_s": 14.4}')
     it = cliente.get("/api/novedades").get_json()["items"][0]
     assert it["origen"] == "boton" and it["respuesta_s"] == 14.4
+    assert isinstance(it["evento_id"], int)                          # el aviso puede abrir su evento
 
 
 def test_novedades_exige_sesion(cliente):
